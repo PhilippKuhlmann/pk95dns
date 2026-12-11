@@ -1,0 +1,159 @@
+{{define "content"}}
+{{/* Core: app/Modules/Dns/Clients.php, resources/views/modules/dns/clients.blade.php */}}
+<div x-data="clients">
+    <div class="{{cls "page-head"}}">
+        <div class="flex min-w-0 flex-col">
+            <h1 class="{{cls "h1"}}">Clients</h1>
+            <div class="{{cls "sub"}}">Eigene Einstellungen für einzelne Geräte oder Netze. Die genaueste Angabe gewinnt: eine IP-Adresse vor dem kleinsten Netz.</div>
+        </div>
+        <div class="{{cls "actions"}}">
+            <button type="button" x-show="editing === null" class="{{cls "btn"}}" x-on:click="create('', '')">{{icon "plus" "h-4 w-4" "2.2"}}Client hinzufügen</button>
+        </div>
+    </div>
+
+    {{template "load-error" "PK95 DNS antwortet nicht"}}
+
+    <div x-on:pk95-close="cancel()" x-on:submit.prevent="save()">
+        <template x-if="editing !== null">
+            {{template "modal-start" "editing === 'new' ? 'Client hinzufügen' : 'Client bearbeiten'"}}
+                <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="c-name">Name</label></div>
+                        <input id="c-name" type="text" maxlength="80" x-model="form.name" placeholder="Kinder-Tablet" :class="inp('form.name')" class="mt-1 w-full">
+                        {{template "fehler" "form.name"}}
+                    </div>
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="c-ids">IP-Adressen und Netze</label></div>
+                        <textarea id="c-ids" rows="3" x-model="form.ids" placeholder="192.0.2.40" :class="area('form.ids')" class="mt-1"></textarea>
+                        <span class="{{cls "hilfe"}}">Eine Angabe pro Zeile, etwa 192.0.2.40 oder 198.51.100.0/24. Höchstens 50.</span>
+                        {{template "fehler" "form.ids"}}
+                    </div>
+                </div>
+
+                <div class="{{cls "form-section"}}"><span class="{{cls "section-title"}}">Filter und SafeSearch</span></div>
+                <label class="{{cls "check-label"}}">
+                    <input type="checkbox" x-model="form.use_global_settings" class="{{cls "check"}}">
+                    <span class="{{cls "check-text"}}">Globale Einstellungen verwenden<span class="{{cls "check-hilfe"}}">Filter und SafeSearch wie unter Einstellungen.</span></span>
+                </label>
+                <template x-if="!form.use_global_settings">
+                    <div class="mt-2 flex flex-col gap-1 border-l-2 border-gray-200 pl-4 dark:border-gray-700">
+                        <label class="{{cls "check-label"}}">
+                            <input type="checkbox" x-model="form.filtering_enabled" class="{{cls "check"}}">
+                            <span class="{{cls "check-text"}}">Filtern<span class="{{cls "check-hilfe"}}">Aus: Für diesen Client wird nichts blockiert.</span></span>
+                        </label>
+                        <label class="{{cls "check-label"}}">
+                            <input type="checkbox" x-model="form.safesearch.enabled" class="{{cls "check"}}">
+                            <span class="{{cls "check-text"}}">SafeSearch erzwingen</span>
+                        </label>
+                        <template x-if="form.safesearch.enabled">
+                            <div class="ml-6 flex flex-wrap gap-x-5">
+                                <template x-for="[key, label] in ENGINES" :key="key">
+                                    <label class="{{cls "check-label"}}">
+                                        <input type="checkbox" x-model="form.safesearch[key]" class="{{cls "check"}}">
+                                        <span class="{{cls "check-text"}}" x-text="label"></span>
+                                    </label>
+                                </template>
+                            </div>
+                        </template>
+                        {{template "fehler" "form.safesearch"}}
+                    </div>
+                </template>
+
+                <div class="{{cls "form-section"}}"><span class="{{cls "section-title"}}">Blockierte Dienste</span></div>
+                <label class="{{cls "check-label"}}">
+                    <input type="checkbox" x-model="form.use_global_services" class="{{cls "check"}}">
+                    <span class="{{cls "check-text"}}">Global blockierte Dienste verwenden</span>
+                </label>
+                <template x-if="!form.use_global_services">
+                    <div>
+                        <div class="mt-2 grid grid-cols-1 gap-4 border-l-2 border-gray-200 pl-4 sm:grid-cols-2 xl:grid-cols-4 dark:border-gray-700">
+                            <template x-for="g in serviceGroups" :key="g.key">
+                                <div>
+                                    <div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400" x-text="g.label"></div>
+                                    <template x-for="s in g.services" :key="s.id">
+                                        <label class="mt-1 flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
+                                            <input type="checkbox" :value="s.id" x-model="form.blocked_services" class="rounded border-gray-300 text-rose-600 focus:ring-rose-500 dark:border-gray-600 dark:bg-gray-700"><span x-text="s.name"></span>
+                                        </label>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                        {{template "fehler" "form.blocked_services"}}
+                    </div>
+                </template>
+            {{template "modal-end"}}
+        </template>
+    </div>
+
+    <div x-show="clients.length" x-cloak class="{{cls "panel-0"}} relative m-3 overflow-x-auto">
+        <table class="{{cls "table"}}">
+            <thead class="{{cls "thead"}}">
+                <tr><th class="px-4 py-3">Name</th><th class="px-4 py-3">Adressen</th><th class="px-4 py-3">Filter</th><th class="px-4 py-3">SafeSearch</th><th class="px-4 py-3">Dienste</th><th class="px-4 py-3"><span class="sr-only">Aktionen</span></th></tr>
+            </thead>
+            <tbody class="{{cls "tbody"}}">
+                <template x-for="c in clients" :key="c.id">
+                    <tr>
+                        <td class="px-4 py-3 align-top font-medium" x-text="c.name"></td>
+                        <td class="px-4 py-3 align-top font-mono text-xs"><template x-for="(id, i) in c.ids" :key="i"><span class="block" x-text="id"></span></template></td>
+                        <td class="px-4 py-3 align-top">
+                            <span :class="c.use_global_settings ? 'text-gray-500 dark:text-gray-400' : ''" x-text="c.use_global_settings ? 'Global' : (c.filtering_enabled ? 'An' : 'Aus')"></span>
+                        </td>
+                        <td class="px-4 py-3 align-top">
+                            <span :class="c.use_global_settings ? 'text-gray-500 dark:text-gray-400' : ''" x-text="c.use_global_settings ? 'Global' : (c.safesearch && c.safesearch.enabled ? 'An' : 'Aus')"></span>
+                        </td>
+                        <td class="max-w-xs px-4 py-3 align-top text-xs">
+                            <span :class="c.use_global_services || !(c.blocked_services || []).length ? 'text-gray-500 dark:text-gray-400' : ''"
+                                x-text="c.use_global_services ? 'Global' : (!(c.blocked_services || []).length ? 'Keine blockiert' : c.blocked_services.map((id) => serviceNames[id] || id).join(', '))"></span>
+                        </td>
+                        <td class="px-4 py-3 align-top">
+                            <div class="flex justify-end gap-1">
+                                <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="edit(c)">Bearbeiten</button>
+                                <button type="button" class="{{cls "btn-sm-gray"}}" :aria-label="c.name + ' löschen'"
+                                    x-on:click="$store.confirm.ask({ title: 'Client löschen?', text: c.name + ' wird gelöscht. Für seine Adressen gelten danach die globalen Einstellungen.', button: 'Löschen', ok: () => remove(c.id) })">
+                                    {{icon "trash" "h-4 w-4"}}
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                </template>
+            </tbody>
+        </table>
+    </div>
+    <div x-show="loaded && !clients.length && !loadError" x-cloak class="{{cls "panel-weit"}} m-3">
+        <div class="text-center">
+            <div class="{{cls "card"}}">Noch keine Clients</div>
+            <p class="mx-auto mt-2 max-w-xl text-sm text-gray-500 dark:text-gray-400">Ohne eigene Clients gelten für alle Geräte die globalen Einstellungen. Lege einen Client an, um etwa auf dem Tablet der Kinder SafeSearch zu erzwingen oder TikTok zu sperren.</p>
+        </div>
+    </div>
+
+    <div class="{{cls "panel-0"}} relative m-3 overflow-x-auto">
+        <div class="p-4">
+            <div class="{{cls "card"}}">Zuletzt gesehen</div>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Geräte, die in den letzten 24 Stunden gefragt haben.</p>
+        </div>
+        <p x-show="!recent.length" class="{{cls "empty"}}">Noch keine Anfragen.</p>
+        <table x-show="recent.length" x-cloak class="{{cls "row-table"}}">
+            <thead class="{{cls "thead"}}">
+                <tr><th class="px-4 py-2">Adresse</th><th class="px-4 py-2">Hostname</th><th class="px-4 py-2 text-right">Anfragen</th><th class="px-4 py-2 text-right">Blockiert</th><th class="px-4 py-2">Zuletzt</th><th class="px-4 py-2"><span class="sr-only">Aktionen</span></th></tr>
+            </thead>
+            <tbody class="{{cls "tbody"}}">
+                <template x-for="r in recent" :key="r.ip">
+                    <tr>
+                        <td class="px-4 py-2 font-mono text-xs" x-text="r.ip"></td>
+                        <td class="break-all px-4 py-2"><span :class="r.hostname ? '' : 'text-gray-500 dark:text-gray-400'" x-text="r.hostname || '–'"></span></td>
+                        <td class="px-4 py-2 text-right tabular-nums" x-text="num(r.queries)"></td>
+                        <td class="px-4 py-2 text-right tabular-nums" x-text="num(r.blocked)"></td>
+                        <td class="whitespace-nowrap px-4 py-2 text-xs" x-text="when(r.last_seen)"></td>
+                        <td class="px-4 py-2 text-right">
+                            <template x-if="r.client_id"><span class="text-xs text-gray-600 dark:text-gray-300" x-text="r.name"></span></template>
+                            <template x-if="!r.client_id && editing === null">
+                                <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="create(r.ip, r.hostname ? r.hostname.split('.')[0] : '')">Als Client anlegen</button>
+                            </template>
+                        </td>
+                    </tr>
+                </template>
+            </tbody>
+        </table>
+    </div>
+</div>
+{{end}}

@@ -78,7 +78,27 @@ so die echten Adressen der Geräte; die API lauscht auf Port 8053. Ist Port 53 b
 
 Voraussetzungen: ein Linux-Server mit Docker und Docker Compose, **Port 53 (UDP und TCP) und Port 8053 frei**.
 Das Host-Netz ist Pflicht: Mit Docker-NAT käme jede Anfrage von der Adresse der Bridge, Client-Einstellungen und
-Statistik wären wertlos. Eigenständig hat PK95 DNS eine eigene Weboberfläche mit Anmeldung.
+Statistik wären wertlos.
+
+Eigenständig hat PK95 DNS eine eigene Weboberfläche im Design von PK95 Core: dieselben neun Seiten wie unter
+Core (Übersicht, Abfragen, Blocklisten, Eigene Regeln, DNS-Einträge, Dienste, Länder, Clients, Einstellungen),
+hell und dunkel, vom Handy bis zum Desktop. Dazu kommen die Anmeldung und unter **Einstellungen → Konto** die
+Passwortänderung.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/standalone-overview-dark.png">
+  <img alt="PK95 DNS: eigenständige Übersicht mit Schutzstatus, Kennzahlen und Zeitverlauf" src="docs/screenshots/standalone-overview-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/standalone-log-dark.png">
+  <img alt="PK95 DNS: eigenständige Seite Abfragen mit Filtern und Schnellaktionen" src="docs/screenshots/standalone-log-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/standalone-records-dark.png">
+  <img alt="PK95 DNS: eigenständige Seite DNS-Einträge mit Zonen, Weiterleitungen und Einträgen" src="docs/screenshots/standalone-records-light.png">
+</picture>
 
 `compose.yaml`:
 
@@ -116,6 +136,10 @@ verschwindet danach. Anschließend die IP des Servers im Router als DNS-Server e
   Die Datenbank wird beim Start migriert.
 - **Sicherung:** Container stoppen und das Volume sichern, siehe
   [`docs/operations.md`](docs/operations.md#eigenständig-sicherung).
+- **Anmeldung:** ein Konto `admin`. Die Sitzung liegt in einem HttpOnly-Cookie mit `SameSite=Strict` (hinter
+  einem Reverse Proxy mit `X-Forwarded-Proto: https` auch `Secure`); jede ändernde Anfrage braucht das
+  CSRF-Token der Sitzung. Nach fünf Fehlversuchen ist die Anmeldung von dieser Adresse 15 Minuten gesperrt.
+  Abmelden über das Benutzermenü oben rechts. Passwörter und andere Geheimnisse gehen nie an den Browser.
 - Die Weboberfläche läuft nur über HTTP. Port 8053 deshalb nicht ins Internet freigeben; von außen per VPN,
   SSH-Tunnel (`ssh -L 8053:127.0.0.1:8053 root@server`) oder hinter einem Reverse Proxy mit TLS.
 

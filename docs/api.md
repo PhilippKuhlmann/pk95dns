@@ -25,7 +25,7 @@ than 32 chars never match). The login routes and the web UI are off: `/api/login
 `401 {"error": "PK95 DNS wird über PK95 Core verwaltet"}`, `/` serves a short HTML note.
 
 **Standalone mode**: session cookie `pk95dns_session` (HttpOnly, SameSite=Strict, Secure when the
-request came over TLS, 7 days). On first start the account `admin` gets a random password,
+request came over TLS or with `X-Forwarded-Proto: https`, 7 days). On first start the account `admin` gets a random password,
 written to `<data dir>/initial-admin-password` (0600) and logged once. The file is removed after
 the first password change.
 
@@ -35,6 +35,27 @@ the first password change.
 | `POST /api/logout` | – | `204` |
 | `GET /api/me` | – | `200 {"username","core_mode":false}` or `401` |
 | `POST /api/password` | `{"current","new"}` | `204`; `422` fields `current` (wrong) / `new` (min. 12 chars) |
+
+**CSRF:** every state-changing request made with the session cookie (`POST`, `PUT`, `PATCH`, `DELETE`,
+`/api/logout` included) must carry the session's CSRF token, as header `X-CSRF-Token` or, for form posts,
+as field `csrf_token`; otherwise `403 {"error": …}`. The token is derived from the session (HMAC-SHA256) and
+compared in constant time; the web UI reads it from `<meta name="csrf-token">`. Requests with Core's
+Bearer token are not affected.
+
+**Web UI** (standalone only; in Core mode these routes answer `404`, `/` the note above):
+
+| Route | Answer |
+|---|---|
+| `GET /`, `/log`, `/lists`, `/rules`, `/records`, `/services`, `/countries`, `/clients`, `/settings` | HTML page; `303 /login` without session |
+| `GET /login` | login form with its own CSRF token (cookie `pk95dns_login`, path `/login`); `303 /` when signed in |
+| `POST /login` | form `username`, `password`, `csrf_token`: `303 /` + session cookie; `401` wrong; `403` stale form; `429` lockout (shared with `/api/login`) |
+| `POST /logout` | form `csrf_token`: `303 /login`; `403` without a valid token |
+| `GET /ui/*` | UI kit of PK95 Core (`pk95.css`, `pk95.js`, fonts, icons) |
+| `GET /static/app.js` | the page components (Alpine) |
+
+HTML pages are sent with `Cache-Control: no-store` and a CSP that allows `'unsafe-eval'` for scripts
+(Alpine's standard build); JSON answers keep the strict CSP without it. Password fields are write-only:
+no page or API answer contains a password, token or other secret, not even masked.
 
 ## Core protocol routes
 

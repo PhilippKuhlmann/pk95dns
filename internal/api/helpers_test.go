@@ -160,6 +160,11 @@ func noCookie() reqOpt {
 	return func(r *http.Request) { r.Header.Del("Cookie") }
 }
 
+// noCSRF drops the CSRF header that do() adds to requests with the session cookie.
+func noCSRF() reqOpt {
+	return func(r *http.Request) { r.Header.Del(csrfHeader) }
+}
+
 func remote(addr string) reqOpt {
 	return func(r *http.Request) { r.RemoteAddr = addr }
 }
@@ -188,6 +193,8 @@ func (e *env) do(method, path string, body any, opts ...reqOpt) *httptest.Respon
 	}
 	if e.cookie != nil {
 		r.AddCookie(e.cookie)
+		// as the interface does: the token of <meta name="csrf-token"> on every request
+		r.Header.Set(csrfHeader, deriveToken(e.cookie.Value, "csrf"))
 	}
 	for _, o := range opts {
 		o(r)
