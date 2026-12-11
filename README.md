@@ -105,7 +105,7 @@ Passwortänderung.
 ```yaml
 services:
   dns:
-    image: ghcr.io/philippkuhlmann/pk95-dns:1.4.0
+    image: ghcr.io/philippkuhlmann/pk95-dns:1.5.0
     container_name: pk95-dns
     restart: unless-stopped
     network_mode: host            # Port 53 und 8053 des Hosts, echte Client-Adressen
