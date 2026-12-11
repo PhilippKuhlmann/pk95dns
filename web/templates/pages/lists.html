@@ -1,0 +1,122 @@
+{{define "content"}}
+{{/* Core: app/Modules/Dns/Lists.php, resources/views/modules/dns/lists.blade.php */}}
+<div x-data="lists">
+    <div class="{{cls "page-head"}}">
+        <div class="flex min-w-0 flex-col">
+            <h1 class="{{cls "h1"}}">Blocklisten</h1>
+        </div>
+        <div class="{{cls "actions"}}">
+            <button type="button" class="{{cls "btn-gray"}}" x-on:click="refreshAll()">{{icon "refresh" "h-4 w-4"}}Alle neu laden</button>
+            <button type="button" class="{{cls "btn"}}" x-on:click="create('block')">{{icon "plus" "h-4 w-4" "2.2"}}Liste hinzufügen</button>
+        </div>
+    </div>
+
+    {{template "load-error" "PK95 DNS antwortet nicht"}}
+
+    <div x-on:pk95-close="cancel()" x-on:submit.prevent="save()">
+        <template x-if="editing !== null">
+            {{template "modal-start" "editing === 'new' ? 'Liste hinzufügen' : 'Liste bearbeiten'"}}
+                <template x-if="editing === 'new' && catalog.length">
+                    <div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 mt-4"><span class="{{cls "section-title"}}">Bekannte Listen</span></div>
+                        <div class="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+                            <template x-for="c in catalog" :key="c.url">
+                                <button type="button" x-on:click="pick(c)" class="rounded-lg border px-3 py-2 text-left text-sm transition-colors"
+                                    :class="form.url === c.url ? 'border-cerulean-500 bg-cerulean-50 dark:border-cerulean-500 dark:bg-cerulean-900/30' : 'border-gray-200 hover:border-cerulean-400 hover:bg-gray-50 dark:border-gray-700 dark:hover:border-cerulean-500 dark:hover:bg-gray-700/50'">
+                                    <span class="flex items-center justify-between gap-2">
+                                        <span class="font-medium text-gray-900 dark:text-gray-100" x-text="c.name"></span>
+                                        <span class="shrink-0 {{cls "muted"}}" x-text="c.kind === 'allow' ? 'Erlaubnisliste' : 'Blockliste'"></span>
+                                    </span>
+                                    <span x-show="c.description" class="mt-0.5 block text-xs text-gray-600 dark:text-gray-300" x-text="c.description"></span>
+                                </button>
+                            </template>
+                        </div>
+                        <span class="{{cls "hilfe"}}">Ein Klick füllt das Formular aus. Du kannst auch die Adresse einer eigenen Liste eintragen.</span>
+                    </div>
+                </template>
+
+                <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-[1fr_2fr_auto]">
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="l-name">Name</label></div>
+                        <input id="l-name" type="text" maxlength="80" x-model="form.name" placeholder="AdGuard DNS filter" :class="inp('form.name')" class="mt-1 w-full">
+                        {{template "fehler" "form.name"}}
+                    </div>
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="l-url">Adresse</label></div>
+                        <input id="l-url" type="url" x-model="form.url" placeholder="https://…" spellcheck="false" :class="inp('form.url')" class="mt-1 w-full font-mono text-sm">
+                        <span class="{{cls "hilfe"}}">Listen im Adblock-, Hosts- oder Domain-Format, höchstens 64 MB.</span>
+                        {{template "fehler" "form.url"}}
+                    </div>
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="l-kind">Art</label></div>
+                        <select id="l-kind" x-model="form.kind" :class="sel('form.kind')" class="mt-1">
+                            <option value="block">Blockliste</option>
+                            <option value="allow">Erlaubnisliste</option>
+                        </select>
+                        {{template "fehler" "form.kind"}}
+                    </div>
+                </div>
+                <label class="{{cls "check-label"}}">
+                    <input type="checkbox" x-model="form.enabled" class="{{cls "check"}}">
+                    <span class="{{cls "check-text"}}">Aktiv<span class="{{cls "check-hilfe"}}">Aktive Listen werden sofort geladen und bei jeder Aktualisierung neu abgerufen.</span></span>
+                </label>
+            {{template "modal-end"}}
+        </template>
+    </div>
+
+    <template x-for="[kind, title] in KINDS" :key="kind">
+        <div class="{{cls "panel-0"}} relative m-3 overflow-x-auto">
+            <div class="flex flex-wrap items-start justify-between gap-3 p-4">
+                <div>
+                    <div class="{{cls "card"}}" x-text="title"></div>
+                    <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400" x-text="INTRO[kind]"></p>
+                </div>
+                <template x-if="kind === 'allow'">
+                    <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="create('allow')">{{icon "plus" "h-3.5 w-3.5"}}Erlaubnisliste hinzufügen</button>
+                </template>
+            </div>
+            <p x-show="loaded && !group(kind).length" class="{{cls "empty"}}" x-text="'Noch keine ' + title + '.'"></p>
+            <table x-show="group(kind).length" class="{{cls "row-table"}}">
+                <thead class="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                    <tr><th class="px-4 py-2">Aktiv</th><th class="px-4 py-2">Name</th><th class="px-4 py-2 text-right">Regeln</th><th class="px-4 py-2">Stand</th><th class="px-4 py-2"><span class="sr-only">Aktionen</span></th></tr>
+                </thead>
+                <tbody class="{{cls "tbody"}}">
+                    <template x-for="l in group(kind)" :key="l.id">
+                        <tr>
+                            <td class="px-4 py-3 align-top">
+                                <button type="button" role="switch" :aria-checked="l.enabled.toString()" :aria-label="l.name + ' aktiv'" x-on:click="toggle(l)"
+                                    class="{{cls "switch"}}" :class="l.enabled ? 'bg-cerulean-600' : 'bg-gray-300 dark:bg-gray-600'">{{template "switch-inner" "l.enabled"}}</button>
+                            </td>
+                            <td class="max-w-md px-4 py-3 align-top">
+                                <div class="font-medium" x-text="l.name"></div>
+                                <div class="truncate font-mono text-xs text-gray-500 dark:text-gray-400" :data-tip="l.url" x-text="l.url"></div>
+                                <div x-show="l.last_error" class="mt-1 text-xs text-rose-700 dark:text-rose-300" x-text="l.last_error"></div>
+                            </td>
+                            <td class="whitespace-nowrap px-4 py-3 text-right align-top tabular-nums" x-text="num(l.rule_count)"></td>
+                            <td class="whitespace-nowrap px-4 py-3 align-top text-xs">
+                                <template x-if="l.updating">
+                                    <span class="inline-flex items-center gap-1.5 text-amber-800 dark:text-amber-200"><span class="h-2 w-2 animate-pulse rounded-full" :class="dot('warn')"></span>Wird geladen …</span>
+                                </template>
+                                <template x-if="!l.updating && l.updated_at"><span x-text="dateTime(l.updated_at)"></span></template>
+                                <template x-if="!l.updating && !l.updated_at"><span class="text-gray-500 dark:text-gray-400">Noch nicht geladen</span></template>
+                            </td>
+                            <td class="px-4 py-3 align-top">
+                                <div class="flex justify-end gap-1">
+                                    <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="refreshList(l.id)" :aria-label="l.name + ' neu laden'" data-tip="Neu laden" :disabled="!l.enabled || l.updating">
+                                        {{icon "refresh" "h-4 w-4"}}
+                                    </button>
+                                    <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="edit(l)">Bearbeiten</button>
+                                    <button type="button" class="{{cls "btn-sm-gray"}}" :aria-label="l.name + ' entfernen'"
+                                        x-on:click="$store.confirm.ask({ title: 'Liste entfernen?', text: l.name + ' wird entfernt. Ihre Regeln gelten danach nicht mehr.', button: 'Entfernen', ok: () => remove(l.id) })">
+                                        {{icon "trash" "h-4 w-4"}}
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </template>
+</div>
+{{end}}

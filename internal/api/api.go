@@ -98,6 +98,8 @@ type API struct {
 	names   map[int64]string // list id → name, nil = reload
 
 	recordsMu sync.Mutex // serializes zone and record writes (validation against the stored set)
+
+	ui *uiTemplates // standalone web interface (nil in Core mode)
 }
 
 // New builds the handler.
@@ -110,6 +112,9 @@ func New(d Deps) *API {
 	}
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLoginLimiter(), customN: -1}
 	a.initToken()
+	if !d.CoreMode {
+		a.ui = loadTemplates()
+	}
 	a.routes()
 	a.handler = a.secure(a.limitBody(a.requireJSON(a.auth(a.mux))))
 	return a
@@ -196,7 +201,14 @@ func (a *API) routes() {
 	m.HandleFunc("/api/", notFound)
 	m.HandleFunc("/core/", notFound)
 
-	// Web UI.
+	// Web interface (standalone only; in Core mode "/" is the Core note and nothing else).
+	if !a.d.CoreMode {
+		m.HandleFunc("GET /login", a.handleLoginPage)
+		m.HandleFunc("POST /login", a.handleLoginForm)
+		m.HandleFunc("POST /logout", a.handleLogoutForm)
+		m.HandleFunc("GET /ui/", a.handleAsset)
+		m.HandleFunc("GET /static/", a.handleAsset)
+	}
 	m.HandleFunc("/", a.handleWeb)
 }
 
@@ -229,9 +241,14 @@ func (a *API) limitBody(next http.Handler) http.Handler {
 }
 
 // requireJSON answers 415 for writing requests without Content-Type application/json
-// (CSRF guard for the cookie session).
+// (an additional CSRF guard for the cookie session). The form posts of the standalone
+// login page (POST /login, POST /logout) are exempt; they carry a CSRF token.
 func (a *API) requireJSON(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !a.d.CoreMode && r.Method == http.MethodPost && (r.URL.Path == "/login" || r.URL.Path == "/logout") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		switch r.Method {
 		case http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch:
 			mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))

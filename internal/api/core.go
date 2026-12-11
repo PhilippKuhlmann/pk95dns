@@ -1,13 +1,7 @@
 package api
 
 import (
-	"bytes"
-	"io/fs"
 	"net/http"
-	"path"
-	"strings"
-
-	"pk95dns/web"
 )
 
 // Manifest is the answer of GET /core/manifest (docs/design.md → Core manifest).
@@ -108,7 +102,7 @@ const coreNote = `<!doctype html>
 </html>
 `
 
-// handleWeb serves the embedded web UI (standalone) or the Core note.
+// handleWeb serves the pages of the web interface (standalone) or the Core note.
 func (a *API) handleWeb(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -125,38 +119,5 @@ func (a *API) handleWeb(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(coreNote))
 		return
 	}
-	name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
-	if name == "" || name == "index.html" {
-		a.serveFile(w, r, "index.html")
-		return
-	}
-	if st, err := fs.Stat(web.FS, name); err != nil || st.IsDir() {
-		// Client-side routes fall back to the app.
-		a.serveFile(w, r, "index.html")
-		return
-	}
-	a.serveFile(w, r, name)
-}
-
-func (a *API) serveFile(w http.ResponseWriter, r *http.Request, name string) {
-	data, err := fs.ReadFile(web.FS, name)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	switch path.Ext(name) {
-	case ".html":
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	case ".js":
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	case ".css":
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	case ".svg":
-		w.Header().Set("Content-Type", "image/svg+xml")
-	case ".png":
-		w.Header().Set("Content-Type", "image/png")
-	}
-	// The files carry no content hash in their names: always revalidate.
-	w.Header().Set("Cache-Control", "no-cache")
-	http.ServeContent(w, r, name, a.d.StartedAt, bytes.NewReader(data))
+	a.handlePage(w, r)
 }

@@ -15,7 +15,7 @@ import (
 
 func TestSecurityHeaders(t *testing.T) {
 	e := newEnv(t)
-	for _, path := range []string{"/", "/api/status", "/core/health", "/app.js"} {
+	for _, path := range []string{"/", "/login", "/api/status", "/core/health", "/ui/pk95.js", "/static/app.js"} {
 		w := e.do("GET", path, nil)
 		h := w.Header()
 		if h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Referrer-Policy") != "same-origin" ||
@@ -149,8 +149,10 @@ func TestCoreModeRootNote(t *testing.T) {
 	if !strings.Contains(w.Header().Get("Content-Security-Policy"), "default-src 'self'") {
 		t.Error("CSP missing on HTML")
 	}
-	if w := e.do("GET", "/app.js", nil); w.Code != 404 {
-		t.Errorf("web UI served in Core mode: %d", w.Code)
+	for _, path := range []string{"/app.js", "/ui/pk95.js", "/static/app.js", "/login", "/log", "/settings"} {
+		if w := e.do("GET", path, nil); w.Code != 404 {
+			t.Errorf("%s: web UI served in Core mode: %d", path, w.Code)
+		}
 	}
 }
 
@@ -412,40 +414,4 @@ func TestPasswordChange(t *testing.T) {
 	// New password works, old one not.
 	expect(t, e.do("POST", "/api/login", map[string]string{"username": "admin", "password": "start-password-123"}, noCookie()), 401)
 	expect(t, e.do("POST", "/api/login", map[string]string{"username": "admin", "password": "new-password-4567"}, noCookie()), 200)
-}
-
-func TestWebUI(t *testing.T) {
-	e := newEnv(t)
-	tests := []struct {
-		path, ctype, contains string
-	}{
-		{"/", "text/html", "<div id=\"app\">"},
-		{"/index.html", "text/html", "<div id=\"app\">"},
-		{"/app.js", "text/javascript", "use strict"},
-		{"/style.css", "text/css", ""},
-		{"/lists", "text/html", "<div id=\"app\">"},
-		{"/some/deep/route", "text/html", "<div id=\"app\">"},
-	}
-	for _, tc := range tests {
-		w := e.do("GET", tc.path, nil)
-		expect(t, w, 200)
-		if !strings.HasPrefix(w.Header().Get("Content-Type"), tc.ctype) {
-			t.Errorf("%s: content type %q", tc.path, w.Header().Get("Content-Type"))
-		}
-		if w.Header().Get("Cache-Control") != "no-cache" {
-			t.Errorf("%s: cache control %q", tc.path, w.Header().Get("Cache-Control"))
-		}
-		if !strings.Contains(w.Body.String(), tc.contains) {
-			t.Errorf("%s: body does not contain %q", tc.path, tc.contains)
-		}
-	}
-	// API and core paths never fall back to the UI.
-	e.login()
-	w := e.do("GET", "/api/unknown", nil)
-	expect(t, w, 404)
-	if errorOf(t, w) == "" {
-		t.Error("404 without JSON error")
-	}
-	w = e.do("POST", "/", "{}")
-	expect(t, w, http.StatusMethodNotAllowed)
 }

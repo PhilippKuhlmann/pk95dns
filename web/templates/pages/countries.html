@@ -1,0 +1,200 @@
+{{define "content"}}
+{{/* Core: app/Modules/Dns/Countries.php, resources/views/modules/dns/countries.blade.php */}}
+<div x-data="countries">
+    <div class="{{cls "page-head"}}">
+        <div class="flex min-w-0 flex-col">
+            <h1 class="{{cls "h1"}}">Länder</h1>
+            <div class="{{cls "sub"}}">In welche Länder die Anfragen im Netz gehen: durchgelassen oder von den Blocklisten gestoppt.</div>
+        </div>
+    </div>
+
+    {{template "load-error" "PK95 DNS antwortet nicht"}}
+
+    <template x-if="geo && !loadError">
+        <div>
+            <template x-if="geo.available === false">
+                <div class="{{cls "callout"}} m-3" data-geo-loading>
+                    <div class="min-w-0 flex-1">
+                        <div class="{{cls "callout-title"}}">Länder-Datenbank</div>
+                        <div class="{{cls "callout-text"}}">Die Länder-Datenbank wird noch geladen. Bis dahin kennt PK95 DNS keine Länder.</div>
+                    </div>
+                </div>
+            </template>
+
+            {{/* the overview first: where the queries go */}}
+            <div class="{{cls "panel-0"}} m-3" data-country-table>
+                <div class="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
+                    <div class="{{cls "card"}}">Länder im Netz</div>
+                    <div class="{{cls "chips"}}" role="group" aria-label="Zeitraum" data-segments="chips">
+                        <template x-for="[h, label] in RANGES" :key="h">
+                            <button type="button" x-on:click="setRange(h)" :aria-pressed="(hours === h).toString()" :class="hours === h ? CHIP_ON : CHIP_OFF" x-text="label"></button>
+                        </template>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3">
+                    <div class="relative w-full sm:w-64">
+                        {{icon "search" (cls "search-icon")}}
+                        <input type="search" x-model="q" x-on:input.debounce.250ms="syncUrl()" placeholder="Länder durchsuchen …" aria-label="Länder durchsuchen" autocomplete="off" class="{{cls "search"}}">
+                    </div>
+                    <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-gray-700 sm:min-h-0 dark:text-gray-300">
+                        <input type="checkbox" x-model="onlyBlocked" class="h-4 w-4 rounded border-gray-300 text-cerulean-600 focus:ring-cerulean-500 dark:border-gray-600 dark:bg-gray-900">
+                        Nur geblockte
+                    </label>
+                    <div class="flex gap-3 {{cls "muted"}}">
+                        <span class="{{cls "chip-legend"}}"><i class="h-2.5 w-2.5 rounded-sm bg-green-500"></i>durchgelassen</span>
+                        <span class="{{cls "chip-legend"}}"><i class="h-2.5 w-2.5 rounded-sm bg-rose-500"></i>geblockt</span>
+                    </div>
+                </div>
+                <div class="px-4 pt-2">{{template "fehler" "countries"}}</div>
+
+                {{/* dims while the range loads */}}
+                <div class="loading-area" :aria-busy="busy ? 'true' : null" data-loading-area>
+                    <template x-if="!shown.length && (q.trim() !== '' || onlyBlocked)">
+                        <div class="{{cls "empty-dashed"}}" data-search-empty>
+                            <p class="text-sm text-gray-700 dark:text-gray-300">
+                                <template x-if="q.trim() !== ''"><span>Keine Länder für „<span class="font-medium" x-text="q.trim()"></span>“ gefunden.</span></template>
+                                <template x-if="q.trim() === ''"><span>Keine geblockten Anfragen in diesem Zeitraum.</span></template>
+                            </p>
+                            <button type="button" x-on:click="resetSearch()" class="text-sm font-medium text-cerulean-700 hover:underline dark:text-cerulean-300">Suche zurücksetzen</button>
+                        </div>
+                    </template>
+                    <template x-if="!shown.length && q.trim() === '' && !onlyBlocked">
+                        <p class="px-4 py-6 text-sm text-gray-500 dark:text-gray-400" data-no-countries>In diesem Zeitraum gab es keine Antworten mit Länderangabe.</p>
+                    </template>
+                    <template x-if="shown.length">
+                        <div class="relative mt-3 overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead class="border-y border-gray-200 text-xs uppercase tracking-wide text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                                    <tr>
+                                        <template x-if="showFilter"><th class="w-10 px-4 py-2"><span class="sr-only">Für den Länderfilter ausgewählt</span></th></template>
+                                        <th class="py-2" :class="showFilter ? 'px-2' : 'px-4'">Land</th>
+                                        <th class="px-2 py-2 text-right">Durchgelassen</th>
+                                        <th class="px-2 py-2 text-right" data-col-list-blocked>Geblockt <span class="normal-case">(Listen)</span></th>
+                                        <template x-if="filterColumn"><th class="px-2 py-2 text-right" data-col-filter>Länderfilter</th></template>
+                                        <th class="hidden px-4 py-2 text-right sm:table-cell">Entfernt</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="{{cls "tbody"}}">
+                                    <template x-for="r in shown" :key="r.code">
+                                        <tr :data-country="r.code" :class="cutOff(r) ? 'bg-rose-50 dark:bg-rose-900/20' : ''">
+                                            <template x-if="showFilter">
+                                                <td class="px-4 py-2 align-top">
+                                                    <input type="checkbox" :value="r.code" x-model="selected" :aria-label="cname(r.code) + ' für den Länderfilter auswählen'"
+                                                        class="h-4 w-4 rounded border-gray-300 text-cerulean-600 focus:ring-cerulean-500 dark:border-gray-600 dark:bg-gray-900">
+                                                </td>
+                                            </template>
+                                            <td class="min-w-36 py-2 align-top" :class="showFilter ? 'px-2' : 'px-4'">
+                                                <span class="font-medium text-gray-900 dark:text-gray-100"><span aria-hidden="true" x-text="flag(r.code)"></span> <span x-text="cname(r.code)"></span></span>
+                                                <template x-if="rowBadge(r)">
+                                                    <span class="ml-1 inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold" data-badge
+                                                        :class="rowBadge(r) === 'blockiert' || cutOff(r) ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/70 dark:text-rose-100' : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200'" x-text="rowBadge(r)"></span>
+                                                </template>
+                                                {{template "fehler" "country.' + r.code + '"}}
+                                                <div class="mt-1 flex h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700" role="img" data-country-bar
+                                                    :aria-label="num(r.passed) + ' durchgelassen, ' + num(r.blocked) + ' geblockt'">
+                                                    <div class="h-1.5 bg-green-500" :style="'width: ' + barPart(r.passed) + '%'" data-passed></div>
+                                                    <template x-if="r.blocked > 0"><div class="h-1.5 bg-rose-500" :style="'width: ' + barPart(r.blocked) + '%'" data-blocked></div></template>
+                                                </div>
+                                            </td>
+                                            <td class="px-2 py-2 text-right align-top tabular-nums" data-passed
+                                                :class="cutOff(r) ? 'font-medium text-rose-700 dark:text-rose-300' : 'text-green-700 dark:text-green-300'" x-text="num(r.passed)"></td>
+                                            <td class="px-2 py-2 text-right align-top tabular-nums text-rose-700 dark:text-rose-300" data-list-blocked x-text="num(r.list_blocked)"></td>
+                                            <template x-if="filterColumn">
+                                                <td class="px-2 py-2 text-right align-top tabular-nums text-gray-700 dark:text-gray-300" data-filter-blocked x-text="num(r.filter_blocked)"></td>
+                                            </template>
+                                            <td class="hidden px-4 py-2 text-right align-top tabular-nums text-gray-700 sm:table-cell dark:text-gray-300" x-text="num(r.removed)"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </template>
+                </div>
+                <p class="px-4 py-3 {{cls "muted"}}">
+                    <span x-text="(rows.length === 1 ? '1 Land' : rows.length + ' Länder') + ', sortiert nach allen Anfragen'
+                        + (unknown > 0 ? ' · ' + num(unknown) + ' Antworten ohne Land (private oder unbekannte Adressen)' : '')
+                        + (unknownBlocked > 0 ? ' · ' + num(unknownBlocked) + ' geblockt ohne bekanntes Land' : '') + '.'"></span>
+                    „Entfernt“: einzelne Adressen, die aus sonst erlaubten Antworten genommen wurden.
+                </p>
+                <p class="flex gap-2 px-4 pb-4 {{cls "muted"}}">
+                    {{icon "info" "mt-0.5 h-3.5 w-3.5 shrink-0"}}
+                    <span>Das Land ist der Standort des antwortenden Servers. Große Dienste nutzen CDNs, dann steht oft Deutschland oder ein Nachbarland da, nicht das Herkunftsland des Anbieters.</span>
+                </p>
+            </div>
+
+            {{/* the country of blocked domains needs a lookup in the background */}}
+            <div class="{{cls "panel"}} m-3" data-resolve-blocked>
+                <label class="{{cls "check-label"}}">
+                    <input type="checkbox" :checked="resolveBlocked" x-on:change="setResolve($event.target.checked)" class="{{cls "check"}}">
+                    <span class="{{cls "check-text"}}">Länder geblockter Domains ermitteln<span class="{{cls "check-hilfe"}}">PK95 DNS fragt geblockte Domains im Hintergrund beim Upstream nach, um ihr Land zu bestimmen. Es wird keine Verbindung zu diesen Servern aufgebaut.</span></span>
+                </label>
+            </div>
+
+            {{/* the country filter is an option, not the point of the page */}}
+            <form x-on:submit.prevent="save()">
+                <div class="{{cls "panel"}} m-3" data-geo-mode>
+                    <button type="button" x-on:click="showFilter = !showFilter" :aria-expanded="showFilter.toString()" class="flex w-full items-center justify-between gap-3 text-left" data-filter-toggle>
+                        <span>
+                            <span class="block font-DINPro-bold text-gray-900 dark:text-gray-100">Länderfilter (optional)</span>
+                            <span class="block text-xs text-gray-500 dark:text-gray-400" x-text="'Länder ganz blockieren oder nur bestimmte erlauben · zurzeit ' + modeLine(saved.mode, saved.countries.length)"></span>
+                        </span>
+                        <span class="shrink-0 text-gray-400 transition-transform" :class="showFilter ? 'rotate-180' : ''">{{icon "chevron-down" "h-4 w-4"}}</span>
+                    </button>
+
+                    <template x-if="showFilter">
+                        <div>
+                            <fieldset class="mt-4">
+                                <legend class="sr-only">Modus</legend>
+                                <div class="inline-flex flex-wrap rounded-lg border border-gray-300 bg-white p-0.5 max-sm:flex max-sm:w-full dark:border-gray-600 dark:bg-gray-800">
+                                    <template x-for="[value, label] in MODES" :key="value">
+                                        <label class="cursor-pointer max-sm:w-full">
+                                            <input type="radio" class="peer sr-only" name="geo-mode" :value="value" x-model="mode">
+                                            <span class="flex min-h-9 items-center justify-center rounded-md px-3 py-1.5 text-sm text-gray-600 transition-colors peer-checked:bg-cerulean-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-cerulean-500 max-sm:min-h-11 dark:text-gray-300" x-text="label"></span>
+                                        </label>
+                                    </template>
+                                </div>
+                            </fieldset>
+                            {{template "fehler" "mode"}}
+
+                            <template x-if="mode === 'allow'">
+                                <div class="{{cls "callout"}} mt-3" data-allow-warning>
+                                    <div class="min-w-0 flex-1">
+                                        <div class="{{cls "callout-title"}}">Achtung</div>
+                                        <div class="{{cls "callout-text"}}">
+                                            Alle anderen Länder werden blockiert, auch CDNs und Updates. Erst die Tabelle oben prüfen.
+                                            <template x-if="cutCount > 0">
+                                                <span class="mt-1 block font-medium" x-text="(cutCount === 1 ? '1 Land mit Anfragen wäre' : cutCount + ' Länder mit Anfragen wären') + ' dann blockiert (rot markiert).'"></span>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">Die Länder wählst du oben in der Tabelle aus. Private und unbekannte Adressen bleiben immer erlaubt.</p>
+                            <div class="mt-3 flex flex-wrap items-end justify-between gap-2">
+                                <div class="{{cls "field"}} w-full sm:w-64">
+                                    <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="g-add">Land ohne Anfragen hinzufügen</label></div>
+                                    <select id="g-add" x-on:change="add($event.target.value); $event.target.value = ''" class="{{cls "select"}} mt-1">
+                                        <option value="">Land hinzufügen …</option>
+                                        <template x-for="[code, label] in addOptions" :key="code"><option :value="code" x-text="label"></option></template>
+                                    </select>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-3">
+                                    <span class="text-sm text-gray-600 dark:text-gray-300" data-selected-count
+                                        x-text="mode === 'off' ? 'Ausgewählt: ' + (selected.length === 1 ? '1 Land' : selected.length + ' Länder') + ' (Filter aus)' : 'Länderfilter: ' + modeLine(mode, selected.length)"></span>
+                                    <button type="submit" class="{{cls "btn"}}" :disabled="saving">Speichern</button>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </form>
+
+            {{/* required by the licence of the database (CC BY 4.0) */}}
+            <p class="mx-3 mb-6 {{cls "muted"}}" data-geo-attribution>
+                <span x-text="attribution"></span> (<a href="https://db-ip.com" target="_blank" rel="noopener" class="underline">db-ip.com</a>, CC BY 4.0)<span x-text="geo.db_date ? ' · Stand ' + dbDate(geo.db_date) : ''"></span>
+            </p>
+        </div>
+    </template>
+</div>
+{{end}}

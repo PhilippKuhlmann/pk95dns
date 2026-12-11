@@ -1,0 +1,174 @@
+{{define "content"}}
+{{/* Core: app/Modules/Dns/Overview.php, resources/views/modules/dns/overview.blade.php */}}
+<div x-data="overview">
+    <div class="{{cls "page-head"}}">
+        <div class="flex min-w-0 flex-col">
+            <h1 class="{{cls "h1"}}">Übersicht</h1>
+            <div class="{{cls "sub"}}" x-show="status" x-cloak x-text="status ? 'PK95 DNS ' + status.version + ' · DNS auf ' + (status.dns?.listen || '–') : ''"></div>
+        </div>
+        <div class="{{cls "actions"}}">
+            <div class="{{cls "segments"}}" role="group" aria-label="Zeitraum" data-segments="joined">
+                <template x-for="[h, label] in RANGES" :key="h">
+                    <button type="button" x-on:click="setRange(h)" :aria-pressed="(hours === h).toString()" :class="hours === h ? SEG_ON : SEG_OFF" x-text="label"></button>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    {{template "load-error" "PK95 DNS antwortet nicht"}}
+
+    <template x-if="status">
+        <div>
+            <template x-if="(status.dns?.error || '') !== ''">
+                <div class="{{cls "callout"}} m-3">
+                    <div class="min-w-0 flex-1">
+                        <div class="{{cls "callout-title"}}">Der DNS-Server läuft nicht</div>
+                        <div class="{{cls "callout-text"}}">
+                            <span x-text="status.dns.error"></span>
+                            <span class="block">Port 53 ist wahrscheinlich schon belegt, etwa durch systemd-resolved. PK95 DNS versucht es alle 30 Sekunden erneut.</span>
+                        </div>
+                    </div>
+                </div>
+            </template>
+            <template x-if="failing.length">
+                <div class="{{cls "callout"}} m-3">
+                    <div class="min-w-0 flex-1">
+                        <div class="{{cls "callout-title"}}" x-text="failing.length === (status.upstreams || []).length ? 'Kein Upstream erreichbar' : 'Upstream nicht erreichbar'"></div>
+                        <div class="{{cls "callout-text"}}">
+                            <template x-for="u in failing" :key="u.address">
+                                <span class="block"><span class="font-mono" x-text="u.address"></span><span x-text="(u.last_error || '') !== '' ? ': ' + u.last_error : ''"></span></span>
+                            </template>
+                        </div>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                        <a href="/settings" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-gray-800 inline-flex px-3 py-1.5 text-xs bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 focus:ring-cerulean-500 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600">Upstreams prüfen</a>
+                    </div>
+                </div>
+            </template>
+
+            {{/* protection */}}
+            <div class="{{cls "panel"}} m-3">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
+                            :class="{ 'bg-green-100 text-green-700 dark:bg-green-900/60 dark:text-green-200': prot.state === 'on',
+                                'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-100': prot.state === 'paused',
+                                'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300': prot.state === 'off' }">
+                            {{icon "shield" "h-6 w-6"}}
+                        </span>
+                        <div>
+                            <div class="{{cls "card"}}" x-text="prot.state === 'on' ? 'Schutz aktiv' : (prot.state === 'paused' ? 'Schutz pausiert bis ' + when(prot.until) : 'Schutz ausgeschaltet')"></div>
+                            <div class="text-sm text-gray-600 dark:text-gray-300"
+                                x-text="prot.state === 'on'
+                                    ? num(status.rules.list_rules + status.rules.custom_rules) + ' Regeln aus ' + plural(status.rules.lists, 'Liste', 'Listen') + ' und eigenen Regeln'
+                                    : 'Nichts wird blockiert. Eigene DNS-Einträge gelten weiter.'"></div>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <template x-if="prot.state === 'on'">
+                            <div class="relative" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape="open = false">
+                                <button type="button" class="{{cls "btn-gray"}}" x-on:click="open = ! open" :aria-expanded="open.toString()" aria-haspopup="true">
+                                    {{icon "clock" "h-4 w-4"}}Pausieren{{icon "chevron-down" "h-4 w-4"}}
+                                </button>
+                                <div x-show="open" x-cloak x-transition.opacity class="{{cls "menu"}}" role="menu">
+                                    <template x-for="[min, label] in PAUSES" :key="min">
+                                        <button type="button" role="menuitem" x-on:click="open = false; pause(min)"
+                                            class="{{cls "menu-item"}}" :class="min === 0 ? 'border-t border-gray-100 dark:border-gray-700' : ''" x-text="label"></button>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="prot.state !== 'on'">
+                            <button type="button" class="{{cls "btn"}}" x-on:click="enable()">{{icon "power" "h-4 w-4"}}<span x-text="prot.state === 'paused' ? 'Jetzt einschalten' : 'Einschalten'"></span></button>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    {{/* dims while the range loads (not on the poll) */}}
+    <div class="loading-area" :aria-busy="busy ? 'true' : null" data-loading-area>
+        <template x-if="stats">
+            <div>
+                <div class="m-3 grid grid-cols-2 gap-3 md:grid-cols-3" :class="countryTile ? 'xl:grid-cols-6' : 'xl:grid-cols-5'">
+                    <a :href="logUrl({})" class="{{cls "list-tile"}} hover:border-cerulean-400 dark:hover:border-cerulean-500">
+                        <div class="{{cls "muted"}}">Anfragen</div><div class="mt-1 text-2xl font-DINPro-bold text-gray-900 dark:text-gray-100" x-text="compact(t.queries)"></div>
+                        <div class="{{cls "muted"}}" x-text="rangeLabel"></div>
+                    </a>
+                    <a :href="logUrl({ status: 'blocked' })" class="{{cls "list-tile"}} hover:border-cerulean-400 dark:hover:border-cerulean-500">
+                        <div class="{{cls "muted"}}">Blockiert</div><div class="mt-1 text-2xl font-DINPro-bold text-rose-700 dark:text-rose-300" x-text="compact(t.blocked)"></div>
+                        <div class="{{cls "muted"}}" x-text="pct(t.blocked_pct) + ' aller Anfragen' + (t.services ? ' · ' + num(t.services) + ' × Dienste' : '')"></div>
+                    </a>
+                    <div class="{{cls "list-tile"}}">
+                        <div class="{{cls "muted"}}">Aus dem Cache</div><div class="mt-1 text-2xl font-DINPro-bold text-gray-900 dark:text-gray-100" x-text="share(t.cached, t.queries)"></div>
+                        <div class="{{cls "muted"}}" x-text="num(t.cached) + ' Antworten'"></div>
+                    </div>
+                    <div class="{{cls "list-tile"}}">
+                        <div class="{{cls "muted"}}">Antwortzeit</div><div class="mt-1 text-2xl font-DINPro-bold text-gray-900 dark:text-gray-100" x-text="ms(t.avg_ms)"></div>
+                        <div class="{{cls "muted"}}">im Schnitt</div>
+                    </div>
+                    <div class="{{cls "list-tile"}}">
+                        <div class="{{cls "muted"}}">Eigene Antworten</div><div class="mt-1 text-2xl font-DINPro-bold text-gray-900 dark:text-gray-100" x-text="compact((t.local || 0) + (t.safesearch || 0))"></div>
+                        <div class="{{cls "muted"}}" x-text="num(t.local) + ' DNS-Einträge · ' + num(t.safesearch) + ' SafeSearch'"></div>
+                    </div>
+                    <template x-if="countryTile">
+                        <a :href="logUrl({ status: 'country' })" class="{{cls "list-tile"}} hover:border-cerulean-400 dark:hover:border-cerulean-500" data-country-blocked>
+                            <div class="{{cls "muted"}}">Land blockiert</div><div class="mt-1 text-2xl font-DINPro-bold text-rose-700 dark:text-rose-300" x-text="compact(t.country_blocked)"></div>
+                            <div class="{{cls "muted"}}" x-text="'Länderfilter: ' + modeLine(geoMode, (geo?.countries || []).length)"></div>
+                        </a>
+                    </template>
+                </div>
+
+                <div class="{{cls "panel"}} m-3">
+                    <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                        <div class="{{cls "card"}} shrink-0">Anfragen im Zeitverlauf</div>
+                        <div class="flex min-w-0 flex-wrap gap-x-3 gap-y-1 whitespace-nowrap {{cls "muted"}}">
+                            <span class="{{cls "chip-legend"}}"><i class="h-2.5 w-2.5 rounded-sm bg-cerulean-500"></i>Vom Upstream</span>
+                            <span class="{{cls "chip-legend"}}"><i class="h-2.5 w-2.5 rounded-sm bg-emerald-400"></i>Aus dem Cache</span>
+                            <span class="{{cls "chip-legend"}}"><i class="h-2.5 w-2.5 rounded-sm bg-rose-500"></i>Blockiert</span>
+                        </div>
+                    </div>
+                    <p x-show="!stats.series?.length || t.queries === 0" class="mt-3 text-sm text-gray-500 dark:text-gray-400">In diesem Zeitraum gab es keine Anfragen. Trage die Adresse dieses Servers als DNS-Server im Router oder auf den Geräten ein.</p>
+                    <div x-show="stats.series?.length && t.queries > 0" x-html="chartSvg"></div>
+                </div>
+
+                {{/* the top lists in pairs: allowed on the left, blocked on the right */}}
+                <div class="grid grid-cols-1 md:grid-cols-2" data-top-pairs>
+                    <template x-for="card in topCards" :key="card.key">
+                        <div class="{{cls "panel"}} m-3" :class="card.span">
+                            <div class="{{cls "card"}}" :data-top="card.key" x-text="card.title"></div>
+                            <p x-show="!card.rows.length" class="mt-2 text-sm text-gray-500 dark:text-gray-400" data-empty x-text="card.empty"></p>
+                            <ol x-show="card.rows.length" class="mt-3 flex flex-col gap-2 text-sm">
+                                <template x-for="(row, i) in card.rows" :key="i">
+                                    <li>
+                                        <div class="flex items-baseline justify-between gap-3">
+                                            <div class="min-w-0 truncate">
+                                                <template x-if="row.href"><a :href="row.href" :data-tip="row.label" class="text-cerulean-700 hover:underline dark:text-cerulean-300" x-text="row.label"></a></template>
+                                                <template x-if="!row.href"><span class="text-gray-900 dark:text-gray-100" :data-tip="row.label" x-text="row.label"></span></template>
+                                                <span x-show="row.sub" class="{{cls "muted"}}" x-text="row.sub"></span>
+                                                <span x-show="row.badge" class="ml-1 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-800 dark:bg-rose-900/70 dark:text-rose-100" data-badge x-text="row.badge"></span>
+                                            </div>
+                                            <span class="shrink-0 tabular-nums text-gray-600 dark:text-gray-300">
+                                                <span x-text="num(row.count)"></span>
+                                                <span x-show="row.note" class="{{cls "muted"}}" x-text="'· ' + row.note"></span>
+                                            </span>
+                                        </div>
+                                        <div class="mt-1 h-1.5 rounded-full bg-gray-100 dark:bg-gray-700"><div class="h-1.5 rounded-full" :class="card.bar" :style="'width: ' + barWidth(row.count, card.rows) + '%'"></div></div>
+                                    </li>
+                                </template>
+                            </ol>
+                            <template x-if="card.footer">
+                                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                                    <span x-text="card.footer.text"></span>
+                                    <a :href="card.footer.href" class="font-medium text-cerulean-700 hover:underline dark:text-cerulean-300" x-text="card.footer.link"></a>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </template>
+    </div>
+</div>
+{{end}}

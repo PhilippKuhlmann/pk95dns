@@ -1,0 +1,130 @@
+{{define "content"}}
+{{/* Core: app/Modules/Dns/Rules.php, resources/views/modules/dns/rules.blade.php */}}
+<div x-data="rules" x-on:keydown.window="shortcut($event)">
+    <div class="{{cls "page-head"}}">
+        <div class="flex min-w-0 flex-col">
+            <h1 class="{{cls "h1"}}">Eigene Regeln</h1>
+            <div class="{{cls "sub"}}" x-text="plural(ruleCount, 'Regel', 'Regeln') + ' aktiv'"></div>
+        </div>
+    </div>
+
+    <div x-show="loadError" x-cloak class="{{cls "callout"}} m-3">
+        <div class="min-w-0 flex-1">
+            <div class="{{cls "callout-title"}}">PK95 DNS antwortet nicht</div>
+            <div class="{{cls "callout-text"}}" x-text="loadError"></div>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+            <button type="button" class="{{cls "btn-gray"}}" x-on:click="retry()">{{icon "refresh" "h-4 w-4"}}Erneut versuchen</button>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-[3fr_2fr]">
+        <div class="{{cls "panel"}} m-3">
+            {{/* PUT /api/rules replaces the whole text: without the stored rules there is nothing to edit */}}
+            <template x-if="loaded">
+                <form x-on:submit.prevent="save()">
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="r-text">Regeln</label></div>
+                        <textarea id="r-text" rows="18" spellcheck="false" x-model="text" placeholder="||werbung.example.com^" :class="area('text')" class="mt-1"></textarea>
+                        <span class="{{cls "hilfe"}}">Eine Regel pro Zeile. Eigene Regeln gehen den Listen vor: eine Erlaubnisregel hier schlägt jede Blockliste. Strg/⌘ + S speichert.</span>
+                        {{template "fehler" "text"}}
+                    </div>
+                    <template x-if="invalid.length">
+                        <div class="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-700/60 dark:bg-amber-900/20">
+                            <div class="font-DINPro-bold text-amber-900 dark:text-amber-200" x-text="plural(invalid.length, 'Zeile wird', 'Zeilen werden') + ' ignoriert'"></div>
+                            <ul class="mt-1 flex flex-col gap-1 text-amber-900 dark:text-amber-100">
+                                <template x-for="bad in invalid" :key="bad.line">
+                                    <li><span class="font-semibold" x-text="'Zeile ' + bad.line + ':'"></span> <code class="break-all font-mono text-xs" x-text="bad.text"></code> – <span x-text="bad.error"></span></li>
+                                </template>
+                            </ul>
+                        </div>
+                    </template>
+                    <div class="mt-4 flex flex-wrap items-center gap-3">
+                        <button type="submit" class="{{cls "btn"}}" :disabled="saving">Speichern</button>
+                        <span x-show="dirty" class="text-sm text-gray-600 dark:text-gray-300">Nicht gespeichert</span>
+                    </div>
+                </form>
+            </template>
+            <template x-if="!loaded && loadError">
+                <p class="text-sm text-gray-500 dark:text-gray-400">Die eigenen Regeln konnten nicht geladen werden. Sie lassen sich erst wieder bearbeiten, wenn PK95 DNS antwortet.</p>
+            </template>
+        </div>
+
+        <div>
+            <div class="{{cls "panel"}} m-3">
+                <div class="{{cls "card"}}">Domain prüfen</div>
+                <p class="{{cls "intro"}}">Zeigt, was mit einer Anfrage passieren würde. Es wird kein Upstream gefragt.</p>
+                <form x-on:submit.prevent="runCheck()" class="mt-3 flex flex-col gap-3">
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="c-name">Domain</label></div>
+                        <input id="c-name" type="text" x-model="check.name" placeholder="ads.example.com" spellcheck="false" autocapitalize="none" :class="inp('check.name')" class="mt-1 w-full font-mono text-sm">
+                        {{template "fehler" "check.name"}}
+                    </div>
+                    <div class="grid grid-cols-[auto_1fr] gap-3">
+                        <div class="{{cls "field"}}">
+                            <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="c-type">Typ</label></div>
+                            <select id="c-type" x-model="check.type" :class="sel('check.type')" class="mt-1">
+                                <template x-for="t in TYPES" :key="t"><option :value="t" x-text="t" :selected="t === check.type"></option></template>
+                            </select>
+                            {{template "fehler" "check.type"}}
+                        </div>
+                        <div class="{{cls "field"}}">
+                            <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="c-client">Client (optional)</label></div>
+                            <input id="c-client" type="text" x-model="check.client" placeholder="192.0.2.20" spellcheck="false" :class="inp('check.client')" class="mt-1 w-full font-mono text-sm">
+                            {{template "fehler" "check.client"}}
+                        </div>
+                    </div>
+                    <div><button type="submit" class="{{cls "btn"}}" :disabled="checking">Prüfen</button></div>
+                </form>
+                <template x-if="result">
+                    <div class="mt-4 rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="break-all font-mono text-gray-900 dark:text-gray-100" x-text="result.name"></span>
+                            <span class="rounded px-1.5 py-0.5 text-[11px] font-semibold" :class="badge(result.status)" x-text="result.status === 'ok' ? 'Keine Regel greift' : statusLabel(result.status)"></span>
+                        </div>
+                        <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-gray-900 dark:text-gray-100">
+                            <template x-if="result.client_ip">
+                                <div class="contents"><dt class="text-gray-500 dark:text-gray-400">Client</dt><dd x-text="result.client_name ? result.client_name + ' (' + result.client_ip + ')' : result.client_ip"></dd></div>
+                            </template>
+                            <template x-if="result.reason">
+                                <div class="contents"><dt class="text-gray-500 dark:text-gray-400">Grund</dt><dd x-text="reasonLabel(result.reason) + (result.list_name ? ': ' + result.list_name : '') + (result.service ? ': ' + result.service : '')"></dd></div>
+                            </template>
+                            <template x-if="result.rule">
+                                <div class="contents"><dt class="text-gray-500 dark:text-gray-400">Regel</dt><dd class="break-all font-mono text-xs" x-text="result.rule"></dd></div>
+                            </template>
+                            <template x-if="result.answer">
+                                <div class="contents"><dt class="text-gray-500 dark:text-gray-400">Antwort</dt><dd class="break-all font-mono text-xs" x-text="result.answer"></dd></div>
+                            </template>
+                        </dl>
+                        {{/* standalone: block or allow the checked name right here (the old interface had it) */}}
+                        <div class="mt-3 flex flex-wrap items-center gap-2">
+                            <template x-if="ownAnswer(result)">
+                                <a :href="'/records?q=' + encodeURIComponent(result.name)" class="{{cls "link"}}">In den DNS-Einträgen ansehen</a>
+                            </template>
+                            <template x-if="!ownAnswer(result) && quickable(result.name) && !dirty">
+                                <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="quickFromCheck(isBlocked(result.status) ? 'allow' : 'block')"
+                                    x-text="isBlocked(result.status) ? result.name + ' erlauben' : result.name + ' blockieren'"></button>
+                            </template>
+                            <template x-if="!ownAnswer(result) && dirty">
+                                <span class="{{cls "muted"}}">Speichere die Regeln, um von hier aus zu blockieren oder zu erlauben.</span>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <div class="{{cls "panel"}} m-3">
+                <div class="{{cls "card"}}">Schreibweise</div>
+                <table class="mt-2 w-full text-left text-sm">
+                    <tbody class="{{cls "tbody"}}">
+                        <template x-for="[rule, meaning] in SYNTAX" :key="rule">
+                            <tr><td class="break-all py-1.5 pr-3 align-top font-mono text-xs text-gray-900 dark:text-gray-100" x-text="rule"></td><td class="py-1.5 text-gray-600 dark:text-gray-300" x-text="meaning"></td></tr>
+                        </template>
+                    </tbody>
+                </table>
+                <p class="mt-2 {{cls "muted"}}">Andere $-Optionen und kosmetische Regeln (##) werden nicht unterstützt und ignoriert. Domains mit Umlauten bitte in Punycode (xn--…) schreiben.</p>
+            </div>
+        </div>
+    </div>
+</div>
+{{end}}

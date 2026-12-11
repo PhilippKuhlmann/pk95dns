@@ -1,0 +1,297 @@
+{{define "content"}}
+{{/* Core: app/Modules/Dns/Records.php, resources/views/modules/dns/records.blade.php */}}
+<div x-data="records">
+    <div class="{{cls "page-head"}}">
+        <div class="flex min-w-0 flex-col">
+            <h1 class="{{cls "h1"}}">DNS-Einträge</h1>
+            <div class="{{cls "sub"}}">Eigene Zonen und Einträge beantwortet PK95 DNS selbst, vor Filtern und Upstreams. Sie gelten auch, wenn der Schutz pausiert ist.</div>
+        </div>
+        <div class="{{cls "actions"}}">
+            <button type="button" class="{{cls "btn-gray"}}" x-on:click="createZone()">{{icon "plus" "h-4 w-4" "2.2"}}Zone hinzufügen</button>
+            <button type="button" class="{{cls "btn"}}" x-on:click="create()">{{icon "plus" "h-4 w-4" "2.2"}}Eintrag hinzufügen</button>
+        </div>
+    </div>
+
+    {{template "load-error" "PK95 DNS antwortet nicht"}}
+
+    {{/* zone form */}}
+    <div x-on:pk95-close="cancel()" x-on:submit.prevent="saveZone()">
+        <template x-if="zoneEditing !== null">
+            {{template "modal-start" "zoneEditing === 'new' ? 'Zone hinzufügen' : 'Zone bearbeiten'"}}
+                <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">Für alle Namen in einer aktiven Zone antwortet PK95 DNS allein: Was hier nicht eingetragen ist, gibt es im Netz nicht. Vorhandene Einzeleinträge unter dem Zonennamen wandern beim Anlegen in die Zone.</p>
+                <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-[2fr_1fr_2fr]">
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="z-name">Zonenname</label></div>
+                        <input id="z-name" type="text" x-model.debounce.500ms="zoneForm.name" placeholder="muster.example" spellcheck="false" autocapitalize="none" :class="inp('zoneForm.name')" class="mt-1 w-full font-mono text-sm">
+                        <span class="{{cls "hilfe"}}">Etwa muster.example oder für Rückwärtsauflösung 2.0.192.in-addr.arpa.</span>
+                        {{template "fehler" "zoneForm.name"}}
+                    </div>
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="z-ttl">TTL (Sekunden)</label></div>
+                        <input id="z-ttl" type="text" inputmode="numeric" x-model="zoneForm.ttl" :class="inp('zoneForm.ttl')" class="mt-1 w-full tabular-nums">
+                        <span class="{{cls "hilfe"}}">Für SOA, NS und negative Antworten. 0 bis 604800.</span>
+                        {{template "fehler" "zoneForm.ttl"}}
+                    </div>
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="z-ns">Primärer Nameserver</label></div>
+                        <input id="z-ns" type="text" x-model="zoneForm.primary_ns" :placeholder="'ns.' + (zoneForm.name.trim() !== '' ? zoneForm.name.trim().toLowerCase() : 'muster.example')" spellcheck="false" autocapitalize="none" :class="inp('zoneForm.primary_ns')" class="mt-1 w-full font-mono text-sm">
+                        <span class="{{cls "hilfe"}}">Name im SOA- und NS-Eintrag. Leer: ns.&lt;Zone&gt;.</span>
+                        {{template "fehler" "zoneForm.primary_ns"}}
+                    </div>
+                </div>
+                <template x-if="isPublicZone(zoneForm.name)">
+                    <div class="{{cls "callout"}} mt-4">
+                        <div class="min-w-0 flex-1">
+                            <div class="{{cls "callout-title"}}">Öffentliche Domain</div>
+                            <div class="{{cls "callout-text"}}" x-text="zoneForm.name.trim().toLowerCase() + ' gibt es im Internet. Solange die Zone aktiv ist, beantwortet PK95 DNS alle Namen darunter selbst. Namen, die nur im öffentlichen DNS stehen (etwa www oder mail), sind im Netz dann nicht mehr erreichbar. Für einzelne Namen reichen Einträge ohne Zone.'"></div>
+                        </div>
+                    </div>
+                </template>
+                <label class="{{cls "check-label"}}">
+                    <input type="checkbox" x-model="zoneForm.enabled" class="{{cls "check"}}">
+                    <span class="{{cls "check-text"}}">Aktiv<span class="{{cls "check-hilfe"}}">Eine ausgeschaltete Zone beantwortet nichts; ihre Namen gehen dann wie gewohnt an die Upstreams.</span></span>
+                </label>
+            {{template "modal-end"}}
+        </template>
+    </div>
+
+    {{/* record form */}}
+    <div x-on:pk95-close="cancel()" x-on:submit.prevent="save()">
+        <template x-if="editing !== null">
+            {{template "modal-start" "editing === 'new' ? 'Eintrag hinzufügen' : 'Eintrag bearbeiten'"}}
+                <template x-if="form.managed_by === 'core'">
+                    <div>
+                        <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-violet-100 text-violet-800 dark:bg-violet-900/70 dark:text-violet-100">von Core</span>
+                        <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">PK95 Core hat diesen Eintrag für eine ausgerollte App angelegt und setzt ihn auf die neue LAN-IP, wenn sie sich ändert.</p>
+                    </div>
+                </template>
+                <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-[1fr_2fr_1fr]">
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="r-type">Typ</label></div>
+                        <select id="r-type" x-model="form.type" :class="sel('form.type')" class="mt-1">
+                            <template x-for="[t, l] in TYPE_LABELS" :key="t"><option :value="t" x-text="l" :selected="t === form.type"></option></template>
+                        </select>
+                        {{template "fehler" "form.type"}}
+                    </div>
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="r-name">Name</label></div>
+                        <input id="r-name" type="text" x-model="form.name" :placeholder="form.type === 'SRV' ? '_ldap._tcp.muster.example' : (form.type === 'PTR' ? '10.2.0.192.in-addr.arpa' : 'nas.muster.example')" spellcheck="false" autocapitalize="none" :class="inp('form.name')" class="mt-1 w-full font-mono text-sm">
+                        <span class="{{cls "hilfe"}}" x-text="nameHelp"></span>
+                        {{template "fehler" "form.name"}}
+                    </div>
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="r-ttl">TTL (Sekunden)</label></div>
+                        <input id="r-ttl" type="text" inputmode="numeric" x-model="form.ttl" :class="inp('form.ttl')" class="mt-1 w-full tabular-nums">
+                        <span class="{{cls "hilfe"}}">Wie lange Geräte die Antwort zwischenspeichern. Standard 300.</span>
+                        {{template "fehler" "form.ttl"}}
+                    </div>
+                </div>
+
+                <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-4">
+                    <template x-if="form.type === 'MX' || form.type === 'SRV'">
+                        <div class="{{cls "field"}}">
+                            <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="r-prio">Priorität</label></div>
+                            <input id="r-prio" type="text" inputmode="numeric" x-model="form.priority" :class="inp('form.priority')" class="mt-1 w-full tabular-nums">
+                            <span class="{{cls "hilfe"}}">Kleinere Zahl wird zuerst genutzt.</span>
+                            {{template "fehler" "form.priority"}}
+                        </div>
+                    </template>
+                    <template x-if="form.type === 'SRV'">
+                        <div class="{{cls "field"}}">
+                            <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="r-weight">Gewicht</label></div>
+                            <input id="r-weight" type="text" inputmode="numeric" x-model="form.weight" :class="inp('form.weight')" class="mt-1 w-full tabular-nums">
+                            <span class="{{cls "hilfe"}}">Verteilung bei gleicher Priorität.</span>
+                            {{template "fehler" "form.weight"}}
+                        </div>
+                    </template>
+                    <template x-if="form.type === 'SRV'">
+                        <div class="{{cls "field"}}">
+                            <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="r-port">Port</label></div>
+                            <input id="r-port" type="text" inputmode="numeric" x-model="form.port" placeholder="389" :class="inp('form.port')" class="mt-1 w-full tabular-nums">
+                            <span class="{{cls "hilfe"}}">1 bis 65535.</span>
+                            {{template "fehler" "form.port"}}
+                        </div>
+                    </template>
+                    <div class="{{cls "field"}}" :class="form.type === 'MX' ? 'md:col-span-3' : (form.type === 'SRV' ? 'md:col-span-1' : 'md:col-span-4')">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="r-value" x-text="form.type === 'TXT' ? 'Text' : (form.type === 'A' || form.type === 'AAAA' ? 'Adresse' : 'Ziel')"></label></div>
+                        <template x-if="form.type === 'TXT'">
+                            <textarea id="r-value" rows="3" maxlength="4000" spellcheck="false" x-model="form.value" placeholder="v=spf1 mx -all" :class="area('form.value')" class="mt-1"></textarea>
+                        </template>
+                        <template x-if="form.type !== 'TXT'">
+                            <input id="r-value" type="text" x-model="form.value" :placeholder="PLACEHOLDER[form.type] || ''" spellcheck="false" autocapitalize="none" :class="inp('form.value')" class="mt-1 w-full font-mono text-sm">
+                        </template>
+                        <span class="{{cls "hilfe"}}" x-text="VALUE_HELP[form.type] || ''"></span>
+                        {{template "fehler" "form.value"}}
+                    </div>
+                </div>
+
+                <div class="mt-2 flex flex-col gap-1">
+                    <template x-if="form.type === 'A' || form.type === 'AAAA'">
+                        <label class="{{cls "check-label"}}">
+                            <input type="checkbox" x-model="form.ptr" class="{{cls "check"}}">
+                            <span class="{{cls "check-text"}}">Rückwärtsauflösung (PTR)<span class="{{cls "check-hilfe"}}">PK95 DNS beantwortet auch die Frage, welcher Name zu dieser Adresse gehört. Ein eigener PTR-Eintrag für die Adresse hat Vorrang.</span></span>
+                        </label>
+                    </template>
+                    <label class="{{cls "check-label"}}">
+                        <input type="checkbox" x-model="form.enabled" class="{{cls "check"}}">
+                        <span class="{{cls "check-text"}}">Aktiv</span>
+                    </label>
+                </div>
+            {{template "modal-end"}}
+        </template>
+    </div>
+
+    {{/* zones */}}
+    <div x-show="loaded && (!loadError || zones.length)" x-cloak class="{{cls "panel-0"}} relative m-3 overflow-x-auto">
+        <div class="flex flex-wrap items-start justify-between gap-3 p-4">
+            <div>
+                <div class="{{cls "card"}}">Zonen</div>
+                <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">Für Namen in einer aktiven Zone antwortet PK95 DNS allein (autoritativ). Einträge ohne Zone gelten nur für genau ihren Namen, alle anderen Namen gehen weiter an die Upstreams.</p>
+            </div>
+        </div>
+        <p x-show="!zones.length" class="{{cls "empty"}}">Noch keine Zonen. Einzelne Einträge funktionieren auch ohne Zone.</p>
+        <table x-show="zones.length" class="{{cls "row-table"}}">
+            <thead class="{{cls "thead"}}">
+                <tr><th class="px-4 py-2">Aktiv</th><th class="px-4 py-2">Zone</th><th class="px-4 py-2 text-right">Einträge</th>
+                    <th class="hidden px-4 py-2 md:table-cell">Seriennummer</th><th class="hidden px-4 py-2 lg:table-cell">Nameserver</th>
+                    <th class="hidden px-4 py-2 text-right lg:table-cell">TTL</th><th class="px-4 py-2"><span class="sr-only">Aktionen</span></th></tr>
+            </thead>
+            <tbody class="{{cls "tbody"}}">
+                <template x-for="z in zones" :key="z.id">
+                    <tr>
+                        <td class="px-4 py-3 align-top">
+                            <button type="button" role="switch" :aria-checked="z.enabled.toString()" :aria-label="z.name + ' aktiv'" x-on:click="toggleZone(z)"
+                                class="{{cls "switch"}}" :class="z.enabled ? 'bg-cerulean-600' : 'bg-gray-300 dark:bg-gray-600'">{{template "switch-inner" "z.enabled"}}</button>
+                        </td>
+                        <td class="px-4 py-3 align-top">
+                            <button type="button" x-on:click="showZone(z.id)" class="text-left font-mono text-cerulean-700 hover:underline dark:text-cerulean-300" data-tip="Einträge dieser Zone zeigen" x-html="breakable(z.name)"></button>
+                            <div x-show="isPublicZone(z.name)" class="mt-1 max-w-md text-xs text-amber-800 dark:text-amber-200">Öffentliche Domain: Namen, die hier fehlen, sind im Netz nicht erreichbar, auch wenn es sie im Internet gibt.</div>
+                        </td>
+                        <td class="px-4 py-3 text-right align-top tabular-nums" x-text="num(z.record_count)"></td>
+                        <td class="hidden px-4 py-3 align-top font-mono text-xs md:table-cell" x-text="z.serial"></td>
+                        <td class="hidden px-4 py-3 align-top font-mono text-xs lg:table-cell" x-html="breakable(z.primary_ns)"></td>
+                        <td class="hidden px-4 py-3 text-right align-top tabular-nums lg:table-cell" x-text="z.ttl"></td>
+                        <td class="px-4 py-3 align-top">
+                            <div class="flex justify-end gap-1">
+                                <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="editZone(z)">Bearbeiten</button>
+                                <button type="button" class="{{cls "btn-sm-gray"}}" :aria-label="z.name + ' entfernen'"
+                                    x-on:click="$store.confirm.ask({ title: 'Zone entfernen?', text: zoneGone(z), button: 'Entfernen', ok: () => removeZone(z.id) })">
+                                    {{icon "trash" "h-4 w-4"}}
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                </template>
+            </tbody>
+        </table>
+    </div>
+
+    {{/* conditional forwarding: read-only here, edited under Einstellungen */}}
+    <template x-if="forwards !== null">
+        <div class="{{cls "panel-0"}} relative m-3 overflow-x-auto scroll-mt-20" id="weiterleitungen" data-forwards>
+            <div class="flex flex-wrap items-start justify-between gap-3 p-4">
+                <div>
+                    <div class="{{cls "card"}}">Weiterleitungen</div>
+                    <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">Anfragen für diese Domains und ihre Subdomains beantwortet PK95 DNS nicht selbst, sondern fragt den genannten Server, etwa den Router für die Namen im Heimnetz.</p>
+                </div>
+                <a href="/settings#weiterleitung" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-gray-800 inline-flex px-3 py-1.5 text-xs bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 focus:ring-cerulean-500 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600">In den Einstellungen bearbeiten</a>
+            </div>
+            <p x-show="!forwards.length" class="{{cls "empty"}}">Keine Weiterleitungen.</p>
+            <table x-show="forwards.length" class="{{cls "row-table"}}">
+                <thead class="{{cls "thead"}}">
+                    <tr><th class="px-4 py-2">Domain</th><th class="px-4 py-2">Server</th></tr>
+                </thead>
+                <tbody class="{{cls "tbody"}}">
+                    <template x-for="(f, i) in forwards" :key="i">
+                        <tr data-forward>
+                            <td class="px-4 py-3 align-top"><span class="font-mono" x-html="breakable(f.domain || '')"></span></td>
+                            <td class="px-4 py-3 align-top font-mono" x-html="breakable(f.upstream || '')"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </template>
+
+    {{/* records */}}
+    <div class="mx-3 mt-4 flex flex-wrap items-center gap-2">
+        <select x-model="zone" x-on:change="refresh(true)" aria-label="Zone" class="{{cls "filter-select"}} w-full sm:w-56">
+            <option value="">Alle Einträge</option>
+            <option value="0">Einzeleinträge</option>
+            <template x-for="z in zones" :key="z.id"><option :value="String(z.id)" x-text="z.name" :selected="String(z.id) === zone"></option></template>
+        </select>
+        <select x-model="type" x-on:change="refresh(true)" aria-label="Typ" class="{{cls "filter-select"}} w-full sm:w-40">
+            <option value="">Alle Typen</option>
+            <template x-for="t in TYPES" :key="t"><option :value="t" x-text="t" :selected="t === type"></option></template>
+        </select>
+        <input type="search" x-model="q" x-on:input.debounce.400ms="refresh(true)" placeholder="Name oder Wert enthält …" aria-label="Suche" spellcheck="false" autocomplete="off" class="{{cls "filter-input"}} w-60 max-sm:w-full">
+        <button type="button" x-show="filtered" x-cloak x-on:click="resetFilters()" class="{{cls "link"}}">Filter zurücksetzen</button>
+    </div>
+
+    {{/* dims while a filter loads */}}
+    <div class="loading-area" :aria-busy="busy ? 'true' : null" data-loading-area>
+        <div x-show="loaded && !rows.length && !loadError" x-cloak class="{{cls "panel-weit"}} m-3">
+            <div class="text-center">
+                <div class="{{cls "card"}}" x-text="filtered ? 'Keine passenden Einträge' : 'Noch keine DNS-Einträge'"></div>
+                <p class="mx-auto mt-2 max-w-xl text-sm text-gray-500 dark:text-gray-400"
+                    x-text="filtered ? 'Ändere die Filter oder setze sie zurück.' : 'Damit erreichst du Geräte im Netz über einen Namen, etwa nas.muster.example statt 192.0.2.10. Neben A- und AAAA-Einträgen gehen CNAME, MX, TXT, SRV und PTR.'"></p>
+            </div>
+        </div>
+        <div x-show="rows.length" x-cloak class="{{cls "panel-0"}} relative m-3 overflow-x-auto">
+            <table class="{{cls "table"}}">
+                <thead class="{{cls "thead"}}">
+                    <tr><th class="px-4 py-3">Aktiv</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Typ</th><th class="px-4 py-3">Wert</th>
+                        <th class="hidden px-4 py-3 text-right md:table-cell">TTL</th><th class="hidden px-4 py-3 xl:table-cell">Zone</th><th class="px-4 py-3"><span class="sr-only">Aktionen</span></th></tr>
+                </thead>
+                <tbody class="{{cls "tbody"}}">
+                    <template x-for="r in rows" :key="r.id">
+                        <tr>
+                            <td class="px-4 py-3 align-top">
+                                <button type="button" role="switch" :aria-checked="r.enabled.toString()" :aria-label="r.name + ' ' + r.type + ' aktiv'" x-on:click="toggle(r)"
+                                    class="{{cls "switch"}}" :class="r.enabled ? 'bg-cerulean-600' : 'bg-gray-300 dark:bg-gray-600'">{{template "switch-inner" "r.enabled"}}</button>
+                            </td>
+                            <td class="min-w-36 px-4 py-3 align-top">
+                                <span class="font-mono" x-html="breakable(r.name)"></span>
+                                <span class="block text-xs text-gray-500 dark:text-gray-400 xl:hidden" x-text="(+r.zone_id || 0) === 0 ? 'Einzeleintrag' : 'Zone ' + zoneLabel(+r.zone_id)"></span>
+                                <template x-if="r.managed_by === 'core'">
+                                    <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium ml-1 bg-violet-100 text-violet-800 dark:bg-violet-900/70 dark:text-violet-100" data-tip="Von PK95 Core für eine ausgerollte App angelegt">von Core<span class="sr-only">: für eine ausgerollte App angelegt</span></span>
+                                </template>
+                            </td>
+                            <td class="whitespace-nowrap px-4 py-3 align-top">
+                                <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-gray-100 font-mono text-gray-800 dark:bg-gray-700 dark:text-gray-100" x-text="r.type"></span>
+                                <template x-if="r.ptr">
+                                    <span class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-cerulean-100 text-cerulean-800 dark:bg-cerulean-900 dark:text-cerulean-100" data-tip="Rückwärtsauflösung eingeschaltet">+PTR<span class="sr-only">: Rückwärtsauflösung eingeschaltet</span></span>
+                                </template>
+                            </td>
+                            <td class="min-w-48 max-w-md px-4 py-3 align-top font-mono">
+                                <template x-if="r.type === 'TXT'">
+                                    <span class="line-clamp-3 whitespace-pre-wrap break-words text-xs" :data-tip="r.value" x-text="r.value"></span>
+                                </template>
+                                <template x-if="r.type !== 'TXT'"><span x-html="breakable(r.value)"></span></template>
+                                <template x-if="chips(r).length">
+                                    <span class="mt-1 flex flex-wrap gap-1 font-sans">
+                                        <template x-for="chip in chips(r)" :key="chip">
+                                            <span class="whitespace-nowrap rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-700 dark:bg-gray-700 dark:text-gray-200" x-text="chip"></span>
+                                        </template>
+                                    </span>
+                                </template>
+                            </td>
+                            <td class="hidden px-4 py-3 text-right align-top tabular-nums md:table-cell" x-text="r.ttl"></td>
+                            <td class="hidden px-4 py-3 align-top text-xs text-gray-600 dark:text-gray-300 xl:table-cell" x-html="breakable(zoneLabel(+r.zone_id || 0))"></td>
+                            <td class="px-4 py-3 align-top">
+                                <div class="flex justify-end gap-1">
+                                    <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="edit(r)">Bearbeiten</button>
+                                    <button type="button" class="{{cls "btn-sm-gray"}}" :aria-label="r.name + ' ' + r.type + ' löschen'"
+                                        x-on:click="$store.confirm.ask(Object.assign(deleteText(r), { button: 'Löschen', ok: () => remove(r.id) }))">
+                                        {{icon "trash" "h-4 w-4"}}
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{{end}}

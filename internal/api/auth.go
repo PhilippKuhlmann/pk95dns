@@ -124,6 +124,7 @@ const userKey ctxKey = 1
 // session is the authenticated standalone user of a request.
 type session struct {
 	user      store.User
+	token     string // the cookie value; the CSRF token is derived from it
 	tokenHash string
 }
 
@@ -146,7 +147,7 @@ func (a *API) sessionFromCookie(r *http.Request) (session, bool) {
 		}
 		return session{}, false
 	}
-	return session{user: u, tokenHash: h}, true
+	return session{user: u, token: c.Value, tokenHash: h}, true
 }
 
 // auth protects /api/* and /core/* (except GET /core/health and the login routes).
@@ -177,6 +178,11 @@ func (a *API) auth(next http.Handler) http.Handler {
 		s, ok := a.sessionFromCookie(r)
 		if !ok {
 			writeError(w, http.StatusUnauthorized, msgUnauth)
+			return
+		}
+		// Every state-changing request made with the session carries its CSRF token.
+		if !safeMethod(r.Method) && !validCSRF(r, s) {
+			writeError(w, http.StatusForbidden, msgCSRF)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, s)))
@@ -224,27 +230,51 @@ func loginKey(ip string) string {
 }
 
 func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	// The body is read before the attempt is counted: a broken request is no failed login.
+	key := loginKey(clientIP(r))
+	if !a.limiter.blocked(key, a.d.Now()) && !decode(w, r, &body) {
+		return
+	}
+	u, status, msg := a.authenticate(r, body.Username, body.Password)
+	switch status {
+	case http.StatusOK:
+	case http.StatusInternalServerError:
+		writeError(w, status, msgInternal)
+		return
+	case 0:
+		return // the client went away
+	default:
+		writeError(w, status, msg)
+		return
+	}
+	if err := a.startSession(w, r, u); err != nil {
+		internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"username": u.Username})
+}
+
+// authenticate checks a login of the client of r (POST /api/login and the login form):
+// lockout after loginFailures failed attempts within loginWindow, bcrypt comparison (also
+// against a dummy hash for unknown users). It answers the user and 200, or a status
+// (401, 429, 500; 0 when the request was cancelled) with a German message.
+func (a *API) authenticate(r *http.Request, username, password string) (store.User, int, string) {
 	key := loginKey(clientIP(r))
 	now := a.d.Now()
 	// The attempt is counted before the password check, in one locked step: parallel
 	// requests cannot all pass the check before the first failure is recorded.
 	if !a.limiter.reserve(key, now) {
-		writeError(w, http.StatusTooManyRequests, "Zu viele fehlgeschlagene Anmeldungen. Bitte in 15 Minuten erneut versuchen.")
-		return
+		return store.User{}, http.StatusTooManyRequests, "Zu viele fehlgeschlagene Anmeldungen. Bitte in 15 Minuten erneut versuchen."
 	}
-	var body struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
-	if !decode(w, r, &body) {
-		a.limiter.release(key, now)
-		return
-	}
-	u, err := a.d.Store.UserByName(strings.TrimSpace(body.Username))
+	u, err := a.d.Store.UserByName(strings.TrimSpace(username))
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		a.limiter.release(key, now)
-		internalError(w, r, err)
-		return
+		slog.Error("api: login lookup failed", "error", err)
+		return store.User{}, http.StatusInternalServerError, msgInternal
 	}
 	hash := dummyHash
 	if err == nil {
@@ -255,32 +285,34 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 	case loginSlots <- struct{}{}:
 	case <-r.Context().Done():
 		a.limiter.release(key, now)
-		return
+		return store.User{}, 0, ""
 	}
-	pwOK := len(body.Password) <= maxPasswordLen &&
-		bcrypt.CompareHashAndPassword(hash, []byte(body.Password)) == nil
+	pwOK := len(password) <= maxPasswordLen &&
+		bcrypt.CompareHashAndPassword(hash, []byte(password)) == nil
 	<-loginSlots
 	if err != nil || !pwOK {
 		// The reserved attempt stays counted as a failure.
-		writeError(w, http.StatusUnauthorized, "Benutzername oder Passwort ist falsch.")
-		return
+		return store.User{}, http.StatusUnauthorized, "Benutzername oder Passwort ist falsch."
 	}
 	a.limiter.reset(key)
+	return u, http.StatusOK, ""
+}
 
+// startSession creates a new session for u and sets its cookie (a new token on every login).
+func (a *API) startSession(w http.ResponseWriter, r *http.Request, u store.User) error {
+	now := a.d.Now()
 	token, err := newSessionToken()
 	if err != nil {
-		internalError(w, r, err)
-		return
+		return err
 	}
 	if err := a.d.Store.CreateSession(hashToken(token), u.ID, now.Add(sessionTTL).UnixMilli()); err != nil {
-		internalError(w, r, err)
-		return
+		return err
 	}
 	if err := a.d.Store.PruneSessions(now.UnixMilli()); err != nil {
 		slog.Warn("api: pruning sessions failed", "error", err)
 	}
 	a.setSessionCookie(w, r, token, int(sessionTTL/time.Second))
-	writeJSON(w, http.StatusOK, map[string]string{"username": u.Username})
+	return nil
 }
 
 func newSessionToken() (string, error) {
@@ -293,6 +325,10 @@ func newSessionToken() (string, error) {
 
 func (a *API) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if s, ok := a.sessionFromCookie(r); ok {
+		if !validCSRF(r, s) {
+			writeError(w, http.StatusForbidden, msgCSRF)
+			return
+		}
 		if err := a.d.Store.DeleteSession(s.tokenHash); err != nil {
 			internalError(w, r, err)
 			return

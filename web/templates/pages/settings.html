@@ -1,0 +1,363 @@
+{{define "content"}}
+{{/* Core: app/Modules/Dns/Settings.php, resources/views/modules/dns/settings.blade.php.
+     Standalone only: the card "Konto" (password change) at the end. */}}
+<div x-data="settings">
+    <div class="{{cls "page-head"}}">
+        <div class="flex min-w-0 flex-col">
+            <h1 class="{{cls "h1"}}">Einstellungen</h1>
+        </div>
+    </div>
+
+    <div x-show="loadError" x-cloak class="{{cls "callout"}} m-3">
+        <div class="min-w-0 flex-1">
+            <div class="{{cls "callout-title"}}">PK95 DNS antwortet nicht</div>
+            <div class="{{cls "callout-text"}}" x-text="loadError"></div>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+            <button type="button" class="{{cls "btn-gray"}}" x-on:click="retry()">{{icon "refresh" "h-4 w-4"}}Erneut versuchen</button>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-2">
+        <template x-if="loaded">
+            <div class="contents">
+                {{/* upstreams */}}
+                <div class="{{cls "panel"}} m-3">
+                    <div class="{{cls "card"}}">Upstreams</div>
+                    <p class="{{cls "intro"}}">An diese Server gehen alle Anfragen, die nicht blockiert oder lokal beantwortet werden.</p>
+                    <form x-on:submit.prevent="save('upstreams')" class="mt-3 flex flex-col gap-4" novalidate>
+                        <div class="{{cls "field"}}">
+                            <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-up">Upstreams</label></div>
+                            <textarea id="s-up" rows="4" spellcheck="false" x-model="s.upstreams" :class="area('s.upstreams')" class="mt-1"></textarea>
+                            <span class="{{cls "hilfe"}}">Eine Adresse pro Zeile: https://dns.example.com/dns-query (DNS over HTTPS), h3://dns.example.com/dns-query (DoH über HTTP/3), quic://dns.example.com (DNS over QUIC) oder tls://dns.example.com (DNS over TLS). Klartext wie 192.0.2.53 nur, wenn „Nur verschlüsselte Upstreams“ aus ist.</span>
+                            {{template "fehler" "s.upstreams"}}
+                        </div>
+                        <label class="{{cls "check-label"}}">
+                            <input type="checkbox" x-model="s.encrypted_only" class="{{cls "check"}}">
+                            <span class="{{cls "check-text"}}">Nur verschlüsselte Upstreams<span class="{{cls "check-hilfe"}}">Upstreams und Ausweich-Upstreams müssen DoH, DoH3, DoQ oder DoT sprechen; Zertifikate werden immer geprüft. Bedingte Weiterleitung und private PTR-Anfragen ins LAN dürfen Klartext nutzen.</span></span>
+                        </label>
+                        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div class="{{cls "field"}}">
+                                <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-fb">Ausweich-Upstreams</label></div>
+                                <textarea id="s-fb" rows="2" spellcheck="false" x-model="s.fallback" :class="area('s.fallback')" class="mt-1"></textarea>
+                                <span class="{{cls "hilfe"}}">Nur wenn alle Upstreams scheitern.</span>
+                                {{template "fehler" "s.fallback"}}
+                            </div>
+                            <div class="{{cls "field"}}">
+                                <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-bs">Bootstrap-DNS</label></div>
+                                <textarea id="s-bs" rows="2" spellcheck="false" x-model="s.bootstrap" :class="area('s.bootstrap')" class="mt-1"></textarea>
+                                <span class="{{cls "hilfe"}}">IP-Adressen, die nur die Namen der verschlüsselten Upstreams auflösen. Die Zertifikatsprüfung schützt die Verbindung trotzdem.</span>
+                                {{template "fehler" "s.bootstrap"}}
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 gap-4 md:grid-cols-[2fr_1fr]">
+                            <div class="{{cls "field"}}">
+                                <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-mode">Verteilung</label></div>
+                                <select id="s-mode" x-model="s.upstream_mode" :class="sel('s.upstream_mode')" class="mt-1">
+                                    <template x-for="[v, l] in MODES" :key="v"><option :value="v" x-text="l" :selected="v === s.upstream_mode"></option></template>
+                                </select>
+                                {{template "fehler" "s.upstream_mode"}}
+                            </div>
+                            <div class="{{cls "field"}}">
+                                <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-to">Zeitlimit (ms)</label></div>
+                                <input id="s-to" type="number" min="500" max="30000" step="100" x-model="s.upstream_timeout_ms" :class="inp('s.upstream_timeout_ms')" class="mt-1 w-full">
+                                {{template "fehler" "s.upstream_timeout_ms"}}
+                            </div>
+                        </div>
+                        <label class="{{cls "check-label"}}">
+                            <input type="checkbox" x-model="s.dnssec" class="{{cls "check"}}">
+                            <span class="{{cls "check-text"}}">DNSSEC anfragen<span class="{{cls "check-hilfe"}}">Setzt das DO-Bit, damit Upstreams DNSSEC-Signaturen mitschicken.</span></span>
+                        </label>
+                        <template x-if="testResults && testResults.length">
+                            <ul class="flex flex-col gap-1 rounded-lg border border-gray-200 p-3 text-sm dark:border-gray-700">
+                                <template x-for="(r, i) in testResults" :key="i">
+                                    <li class="flex flex-wrap items-center gap-2">
+                                        <span class="h-2 w-2 shrink-0 rounded-full" :class="dot(r.ok ? 'good' : 'bad')"></span>
+                                        <span class="break-all font-mono text-xs text-gray-900 dark:text-gray-100" x-text="r.upstream"></span>
+                                        <template x-if="r.ok"><span class="text-xs text-green-700 dark:text-green-300" x-text="ms(r.ms)"></span></template>
+                                        <template x-if="!r.ok"><span class="text-xs text-rose-700 dark:text-rose-300" x-text="r.error !== '' ? r.error : 'Keine Antwort'"></span></template>
+                                    </li>
+                                </template>
+                            </ul>
+                        </template>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="submit" class="{{cls "btn"}}" :disabled="saving">Speichern</button>
+                            <button type="button" class="{{cls "btn-gray"}}" x-on:click="test()" :disabled="testing" x-text="testing ? 'Wird getestet …' : 'Testen'"></button>
+                        </div>
+                    </form>
+                    <template x-if="status && (status.upstreams || []).length">
+                        <div>
+                            <div class="{{cls "form-section"}}"><span class="{{cls "section-title"}}">Zustand seit dem Start</span></div>
+                            <ul class="mt-2 flex flex-col gap-1 text-sm">
+                                <template x-for="u in status.upstreams" :key="u.address">
+                                    <li class="flex flex-wrap items-center gap-2">
+                                        <span class="h-2 w-2 shrink-0 rounded-full" :class="dot(u.ok ? 'good' : ((u.queries || 0) === 0 && (u.last_error || '') === '' ? 'idle' : 'bad'))"></span>
+                                        <span class="break-all font-mono text-xs text-gray-900 dark:text-gray-100" x-text="u.address"></span>
+                                        <span class="{{cls "muted"}}" x-text="num(u.queries) + ' Anfragen · ' + num(u.failures) + ' Fehler · ' + ms(u.avg_ms)"></span>
+                                        <template x-if="(u.last_error || '') !== ''"><span class="w-full pl-4 text-xs text-rose-700 dark:text-rose-300" x-text="u.last_error"></span></template>
+                                    </li>
+                                </template>
+                            </ul>
+                        </div>
+                    </template>
+                </div>
+
+                {{/* conditional forwarding (target of the link on DNS-Einträge → Weiterleitungen) */}}
+                <div class="{{cls "panel"}} m-3 scroll-mt-20" id="weiterleitung">
+                    <div class="{{cls "card"}}">Weiterleitung nach Domain</div>
+                    <p class="{{cls "intro"}}">Anfragen für eine Domain und ihre Subdomains gehen an einen bestimmten Server, etwa heim.muster.example an den Router.</p>
+                    <form x-on:submit.prevent="save('routing')" class="mt-3 flex flex-col gap-4" novalidate>
+                        <div class="flex flex-col gap-2">
+                            <template x-for="(c, i) in s.conditional" :key="c.key">
+                                <div class="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                                    <div>
+                                        <input type="text" x-model="c.domain" aria-label="Domain" placeholder="heim.muster.example" spellcheck="false" autocapitalize="none" :class="inp('s.conditional.' + i + '.domain')" class="w-full font-mono text-sm">
+                                        <p role="status" aria-live="polite" x-show="errors['s.conditional.' + i + '.domain']" class="flex items-start gap-1.5 text-xs text-red-600 dark:text-red-400 mt-1.5"><span x-text="errors['s.conditional.' + i + '.domain']"></span></p>
+                                    </div>
+                                    <div>
+                                        <input type="text" x-model="c.upstream" aria-label="Server" placeholder="192.0.2.1" spellcheck="false" autocapitalize="none" :class="inp('s.conditional.' + i + '.upstream')" class="w-full font-mono text-sm">
+                                        <p role="status" aria-live="polite" x-show="errors['s.conditional.' + i + '.upstream']" class="flex items-start gap-1.5 text-xs text-red-600 dark:text-red-400 mt-1.5"><span x-text="errors['s.conditional.' + i + '.upstream']"></span></p>
+                                    </div>
+                                    <button type="button" class="{{cls "btn-feld-gray"}}" x-on:click="removeConditional(i)">Entfernen</button>
+                                </div>
+                            </template>
+                            {{template "fehler" "s.conditional"}}
+                            <div><button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="addConditional()">{{icon "plus" "h-3.5 w-3.5"}}Domain hinzufügen</button></div>
+                        </div>
+                        <label class="{{cls "check-label"}}">
+                            <input type="checkbox" x-model="s.private_ptr" class="{{cls "check"}}">
+                            <span class="{{cls "check-text"}}">Private Rückwärtsauflösung im Netz halten<span class="{{cls "check-hilfe"}}">Fragen nach Namen privater Adressen (etwa aus dem Heimnetz) gehen nie an öffentliche Upstreams, sondern an die Server darunter. Ohne Server antwortet PK95 DNS mit „unbekannt“.</span></span>
+                        </label>
+                        <div class="{{cls "field"}}">
+                            <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-pu">Server für private Adressen</label></div>
+                            <textarea id="s-pu" rows="2" spellcheck="false" x-model="s.private_upstreams" placeholder="192.0.2.1" :class="area('s.private_upstreams')" class="mt-1"></textarea>
+                            <span class="{{cls "hilfe"}}">Meist der Router, der die Namen im Netz kennt.</span>
+                            {{template "fehler" "s.private_upstreams"}}
+                        </div>
+                        <div><button type="submit" class="{{cls "btn"}}" :disabled="saving">Speichern</button></div>
+                    </form>
+                </div>
+
+                {{/* access */}}
+                <div class="{{cls "panel"}} m-3">
+                    <div class="{{cls "card"}}">Zugriff</div>
+                    <p class="{{cls "intro"}}">Wer diesen DNS-Server fragen darf.</p>
+                    <form x-on:submit.prevent="save('access')" class="mt-3 flex flex-col gap-4" novalidate>
+                        <template x-if="(s.allowed_clients || '').trim() === ''">
+                            <div class="{{cls "callout"}}">
+                                <div class="min-w-0 flex-1">
+                                    <div class="{{cls "callout-title"}}">Offener Resolver</div>
+                                    <div class="{{cls "callout-text"}}">Ohne erlaubte Adressen beantwortet PK95 DNS Anfragen von überall. Ist Port 53 aus dem Internet erreichbar, kann der Server für Angriffe missbraucht werden. Trage deine Netze ein.</div>
+                                </div>
+                            </div>
+                        </template>
+                        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div class="{{cls "field"}}">
+                                <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-allow">Erlaubte Clients</label></div>
+                                <textarea id="s-allow" rows="5" spellcheck="false" x-model.debounce.400ms="s.allowed_clients" :class="area('s.allowed_clients')" class="mt-1"></textarea>
+                                <span class="{{cls "hilfe"}}">IP-Adressen oder Netze, eine pro Zeile. Leer erlaubt alle.</span>
+                                {{template "fehler" "s.allowed_clients"}}
+                            </div>
+                            <div class="{{cls "field"}}">
+                                <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-deny">Gesperrte Clients</label></div>
+                                <textarea id="s-deny" rows="5" spellcheck="false" x-model="s.disallowed_clients" :class="area('s.disallowed_clients')" class="mt-1"></textarea>
+                                <span class="{{cls "hilfe"}}">Werden immer abgelehnt.</span>
+                                {{template "fehler" "s.disallowed_clients"}}
+                            </div>
+                        </div>
+                        <div class="{{cls "field"}}">
+                            <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-rl">Ratenlimit (Anfragen pro Sekunde und Client)</label></div>
+                            <input id="s-rl" type="number" min="0" max="100000" x-model="s.ratelimit" :class="inp('s.ratelimit')" class="mt-1 w-36">
+                            <span class="{{cls "hilfe"}}">0 schaltet das Limit aus.</span>
+                            {{template "fehler" "s.ratelimit"}}
+                        </div>
+                        <label class="{{cls "check-label"}}">
+                            <input type="checkbox" x-model="s.refuse_any" class="{{cls "check"}}">
+                            <span class="{{cls "check-text"}}">ANY-Anfragen ablehnen<span class="{{cls "check-hilfe"}}">Werden kaum genutzt, aber gern für Verstärkungsangriffe.</span></span>
+                        </label>
+                        <div><button type="submit" class="{{cls "btn"}}" :disabled="saving">Speichern</button></div>
+                    </form>
+                </div>
+
+                {{/* blocking */}}
+                <div class="{{cls "panel"}} m-3">
+                    <div class="{{cls "card"}}">Antwort bei Blockierung</div>
+                    <p class="{{cls "intro"}}">So antwortet PK95 DNS, wenn eine Regel eine Domain blockiert.</p>
+                    <form x-on:submit.prevent="save('blocking')" class="mt-3 flex flex-col gap-4" novalidate>
+                        <div class="{{cls "field"}}">
+                            <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-bm">Antwort</label></div>
+                            <select id="s-bm" x-model="s.blocking_mode" :class="sel('s.blocking_mode')" class="mt-1">
+                                <template x-for="[v, l] in BLOCKING" :key="v"><option :value="v" x-text="l" :selected="v === s.blocking_mode"></option></template>
+                            </select>
+                            {{template "fehler" "s.blocking_mode"}}
+                        </div>
+                        <template x-if="s.blocking_mode === 'custom_ip'">
+                            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                <div class="{{cls "field"}}">
+                                    <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-b4">IPv4-Adresse</label></div>
+                                    <input id="s-b4" type="text" x-model="s.blocking_ipv4" placeholder="192.0.2.2" spellcheck="false" :class="inp('s.blocking_ipv4')" class="mt-1 w-full font-mono text-sm">
+                                    {{template "fehler" "s.blocking_ipv4"}}
+                                </div>
+                                <div class="{{cls "field"}}">
+                                    <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-b6">IPv6-Adresse</label></div>
+                                    <input id="s-b6" type="text" x-model="s.blocking_ipv6" placeholder="2001:db8::2" spellcheck="false" :class="inp('s.blocking_ipv6')" class="mt-1 w-full font-mono text-sm">
+                                    {{template "fehler" "s.blocking_ipv6"}}
+                                </div>
+                            </div>
+                        </template>
+                        <div class="{{cls "field"}}">
+                            <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-bttl">Gültigkeit der Antwort (Sekunden)</label></div>
+                            <input id="s-bttl" type="number" min="0" max="86400" x-model="s.blocked_ttl" :class="inp('s.blocked_ttl')" class="mt-1 w-36">
+                            <span class="{{cls "hilfe"}}">So lange merken sich Geräte die Blockierung.</span>
+                            {{template "fehler" "s.blocked_ttl"}}
+                        </div>
+                        <label class="{{cls "check-label"}}">
+                            <input type="checkbox" x-model="s.disable_ipv6" class="{{cls "check"}}">
+                            <span class="{{cls "check-text"}}">IPv6-Adressen nicht ausliefern<span class="{{cls "check-hilfe"}}">AAAA-Anfragen bekommen eine leere Antwort. Nur nötig, wenn IPv6 im Netz Probleme macht.</span></span>
+                        </label>
+                        <div><button type="submit" class="{{cls "btn"}}" :disabled="saving">Speichern</button></div>
+                    </form>
+                </div>
+
+                {{/* cache */}}
+                <div class="{{cls "panel"}} m-3">
+                    <div class="{{cls "card"}}">Cache</div>
+                    <template x-if="status && status.cache">
+                        <p class="{{cls "intro"}}" x-text="num(status.cache.entries) + ' Einträge, ' + share(status.cache.hits, status.cache.hits + status.cache.misses) + ' der Anfragen aus dem Cache beantwortet.'"></p>
+                    </template>
+                    <form x-on:submit.prevent="save('cache')" class="mt-3 flex flex-col gap-4" novalidate>
+                        <label class="{{cls "check-label"}}">
+                            <input type="checkbox" x-model="s.cache_enabled" class="{{cls "check"}}">
+                            <span class="{{cls "check-text"}}">Antworten zwischenspeichern</span>
+                        </label>
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <div class="{{cls "field"}}">
+                                <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-cs">Größe (Einträge)</label></div>
+                                <input id="s-cs" type="number" min="0" max="1000000" x-model="s.cache_size" :class="inp('s.cache_size')" class="mt-1 w-full">
+                                {{template "fehler" "s.cache_size"}}
+                            </div>
+                            <div class="{{cls "field"}}">
+                                <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-cmin">Mindestdauer (s)</label></div>
+                                <input id="s-cmin" type="number" min="0" max="3600" x-model="s.cache_min_ttl" :class="inp('s.cache_min_ttl')" class="mt-1 w-full">
+                                {{template "fehler" "s.cache_min_ttl"}}
+                            </div>
+                            <div class="{{cls "field"}}">
+                                <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-cmax">Höchstdauer (s)</label></div>
+                                <input id="s-cmax" type="number" min="0" max="604800" x-model="s.cache_max_ttl" :class="inp('s.cache_max_ttl')" class="mt-1 w-full">
+                                {{template "fehler" "s.cache_max_ttl"}}
+                            </div>
+                        </div>
+                        <span class="{{cls "hilfe"}}">Die Dauer begrenzt, wie lange eine Antwort im Cache bleibt. Höchstdauer 0 heißt: wie vom Upstream angegeben.</span>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="submit" class="{{cls "btn"}}" :disabled="saving">Speichern</button>
+                            <button type="button" class="{{cls "btn-gray"}}" x-on:click="clearCache()">Cache leeren</button>
+                        </div>
+                    </form>
+                </div>
+
+                {{/* query log and statistics */}}
+                <div class="{{cls "panel"}} m-3">
+                    <div class="{{cls "card"}}">Abfragelog und Statistik</div>
+                    <form x-on:submit.prevent="save('log')" class="mt-3 flex flex-col gap-4" novalidate>
+                        <label class="{{cls "check-label"}}">
+                            <input type="checkbox" x-model="s.querylog_enabled" class="{{cls "check"}}">
+                            <span class="{{cls "check-text"}}">Abfragen protokollieren<span class="{{cls "check-hilfe"}}">Das Log enthält, welches Gerät welche Domain gefragt hat.</span></span>
+                        </label>
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div class="{{cls "field"}}">
+                                <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-qh">Log aufbewahren (Stunden)</label></div>
+                                <input id="s-qh" type="number" min="1" max="2160" x-model="s.querylog_hours" :class="inp('s.querylog_hours')" class="mt-1 w-full">
+                                <span class="{{cls "hilfe"}}">1 bis 2160 (90 Tage).</span>
+                                {{template "fehler" "s.querylog_hours"}}
+                            </div>
+                            <div class="{{cls "field"}}">
+                                <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-sd">Statistik aufbewahren (Tage)</label></div>
+                                <input id="s-sd" type="number" min="1" max="90" x-model="s.stats_days" :class="inp('s.stats_days')" class="mt-1 w-full">
+                                <span class="{{cls "hilfe"}}">1 bis 90.</span>
+                                {{template "fehler" "s.stats_days"}}
+                            </div>
+                        </div>
+                        <label class="{{cls "check-label"}}">
+                            <input type="checkbox" x-model="s.anonymize_ip" class="{{cls "check"}}">
+                            <span class="{{cls "check-text"}}">IP-Adressen kürzen<span class="{{cls "check-hilfe"}}">Speichert IPv4 ohne letzte Stelle und IPv6 nur bis /48. Clients lassen sich im Log dann nicht mehr genau zuordnen.</span></span>
+                        </label>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="submit" class="{{cls "btn"}}" :disabled="saving">Speichern</button>
+                            <button type="button" class="{{cls "btn-gray"}}"
+                                x-on:click="$store.confirm.ask({ title: 'Abfragelog leeren?', text: 'Alle gespeicherten Abfragen werden gelöscht.', button: 'Leeren', ok: () => clearLog() })">Log leeren</button>
+                            <button type="button" class="{{cls "btn-gray"}}"
+                                x-on:click="$store.confirm.ask({ title: 'Statistik zurücksetzen?', text: 'Alle Zahlen der Übersicht beginnen wieder bei null.', button: 'Zurücksetzen', ok: () => resetStats() })">Statistik zurücksetzen</button>
+                        </div>
+                    </form>
+                </div>
+
+                {{/* safesearch */}}
+                <div class="{{cls "panel"}} m-3">
+                    <div class="{{cls "card"}}">SafeSearch</div>
+                    <p class="{{cls "intro"}}">Leitet Suchmaschinen auf ihre jugendfreie Variante um. Gilt für alle Clients ohne eigene Einstellungen.</p>
+                    <form x-on:submit.prevent="save('safesearch')" class="mt-3 flex flex-col gap-3" novalidate>
+                        <label class="{{cls "check-label"}}">
+                            <input type="checkbox" x-model="s.safesearch.enabled" class="{{cls "check"}}">
+                            <span class="{{cls "check-text"}}">SafeSearch erzwingen</span>
+                        </label>
+                        <template x-if="s.safesearch.enabled">
+                            <div class="ml-6 flex flex-wrap gap-x-5">
+                                <template x-for="[key, label] in ENGINES" :key="key">
+                                    <label class="{{cls "check-label"}}">
+                                        <input type="checkbox" x-model="s.safesearch[key]" class="{{cls "check"}}">
+                                        <span class="{{cls "check-text"}}" x-text="label"></span>
+                                    </label>
+                                </template>
+                            </div>
+                        </template>
+                        {{template "fehler" "s.safesearch"}}
+                        <div><button type="submit" class="{{cls "btn"}}" :disabled="saving">Speichern</button></div>
+                    </form>
+                </div>
+
+                {{/* lists */}}
+                <div class="{{cls "panel"}} m-3">
+                    <div class="{{cls "card"}}">Listen</div>
+                    <form x-on:submit.prevent="save('lists')" class="mt-3 flex flex-col gap-4" novalidate>
+                        <div class="{{cls "field"}}">
+                            <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-lu">Listen aktualisieren alle (Stunden)</label></div>
+                            <input id="s-lu" type="number" min="0" max="168" x-model="s.lists_update_hours" :class="inp('s.lists_update_hours')" class="mt-1 w-36">
+                            <span class="{{cls "hilfe"}}">0 schaltet die Aktualisierung aus, höchstens 168 (eine Woche).</span>
+                            {{template "fehler" "s.lists_update_hours"}}
+                        </div>
+                        <div><button type="submit" class="{{cls "btn"}}" :disabled="saving">Speichern</button></div>
+                    </form>
+                </div>
+            </div>
+        </template>
+
+        {{/* standalone only: the own account (password change); the password fields are write-only */}}
+        <div class="{{cls "panel"}} m-3 scroll-mt-20" id="konto" x-data="account" data-user="{{.User}}">
+            <div class="{{cls "card"}}">Konto</div>
+            <p class="{{cls "intro"}}">Angemeldet als <span class="font-medium text-gray-700 dark:text-gray-200">{{.User}}</span>. Das neue Passwort meldet alle anderen Sitzungen ab.</p>
+            <form x-on:submit.prevent="save()" class="mt-3 flex flex-col gap-4" novalidate>
+                <input type="text" name="username" autocomplete="username" value="{{.User}}" class="hidden" readonly aria-hidden="true" tabindex="-1">
+                <div class="{{cls "field"}}">
+                    <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="a-cur">Aktuelles Passwort</label></div>
+                    <input id="a-cur" type="password" autocomplete="current-password" x-model="current" :class="inp('current')" class="mt-1 w-full">
+                    {{template "fehler" "current"}}
+                </div>
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="a-new">Neues Passwort</label></div>
+                        <input id="a-new" type="password" autocomplete="new-password" minlength="12" x-model="next" :class="inp('new')" class="mt-1 w-full">
+                        <span class="{{cls "hilfe"}}">Mindestens 12 Zeichen.</span>
+                        {{template "fehler" "new"}}
+                    </div>
+                    <div class="{{cls "field"}}">
+                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="a-rep">Neues Passwort wiederholen</label></div>
+                        <input id="a-rep" type="password" autocomplete="new-password" x-model="repeat" :class="inp('repeat')" class="mt-1 w-full">
+                        {{template "fehler" "repeat"}}
+                    </div>
+                </div>
+                <div><button type="submit" class="{{cls "btn"}}" :disabled="saving">Passwort ändern</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+{{end}}

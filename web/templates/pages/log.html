@@ -1,0 +1,113 @@
+{{define "content"}}
+{{/* Core: app/Modules/Dns/QueryLog.php, resources/views/modules/dns/log.blade.php */}}
+<div x-data="queryLog">
+    <div class="{{cls "page-head"}}">
+        <div class="flex min-w-0 flex-col">
+            <h1 class="{{cls "h1"}}">Abfragen</h1>
+        </div>
+        <div class="{{cls "actions"}}">
+            <button type="button" x-on:click="toggleAuto()" :aria-pressed="auto.toString()"
+                class="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700">
+                <span class="h-2 w-2 rounded-full" :class="auto ? dot('good') + ' animate-pulse' : dot('none')"></span><span x-text="auto ? 'Automatisch aktualisieren: an' : 'Automatisch aktualisieren: aus'"></span>
+            </button>
+            <button type="button" class="{{cls "btn-gray"}}" x-on:click="reload(true)">{{icon "refresh" "h-4 w-4"}}Aktualisieren</button>
+            <button type="button" class="{{cls "btn-gray"}}"
+                x-on:click="$store.confirm.ask({ title: 'Abfragelog leeren?', text: 'Alle gespeicherten Abfragen werden gelöscht. Die Statistik bleibt erhalten.', button: 'Leeren', ok: () => clear() })">
+                {{icon "trash" "h-4 w-4"}}Log leeren
+            </button>
+        </div>
+    </div>
+
+    {{/* standalone: the note that the log is switched off (the old interface had it) */}}
+    <div x-show="logOff" x-cloak class="flex flex-wrap items-center justify-between gap-3 p-4 shadow-xs transition rounded-xl border border-cerulean-200 bg-cerulean-50 hover:border-cerulean-400 dark:bg-cerulean-900/10 dark:border-cerulean-800 dark:hover:border-cerulean-600 m-3">
+        <div class="min-w-0 flex-1">
+            <div class="font-DINPro-bold text-cerulean-900 dark:text-cerulean-200">Das Abfragelog ist ausgeschaltet</div>
+            <div class="text-sm text-cerulean-700 dark:text-cerulean-400">Neue Anfragen werden nicht gespeichert.</div>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+            <a href="/settings" class="items-center justify-center gap-1.5 rounded-lg font-DINPro-bold shadow-xs transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-gray-800 inline-flex px-3 py-1.5 text-xs bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 focus:ring-cerulean-500 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-600">Einstellungen</a>
+        </div>
+    </div>
+
+    <div class="mx-3 mt-2 flex flex-wrap items-center gap-2">
+        <input type="search" x-model="search" x-on:input.debounce.400ms="reload(true)" placeholder="Domain enthält …" aria-label="Domain" spellcheck="false" autocomplete="off" class="{{cls "filter-input"}} w-56 max-sm:w-full">
+        <input type="search" x-model="client" x-on:input.debounce.400ms="reload(true)" placeholder="Client (IP oder Name)" aria-label="Client" spellcheck="false" autocomplete="off" class="{{cls "filter-input"}} w-52 max-sm:w-full">
+        <select x-model="status" x-on:change="reload(true)" aria-label="Status" class="{{cls "filter-select"}} w-full sm:w-48">
+            <template x-for="[k, label] in FILTERS" :key="k"><option :value="k" x-text="label" :selected="k === status"></option></template>
+        </select>
+        <button type="button" x-show="filtered" x-cloak x-on:click="resetFilters()" class="{{cls "link"}}">Filter zurücksetzen</button>
+    </div>
+
+    {{/* dims while a filter or "Mehr laden" loads (not on the auto refresh) */}}
+    <div class="loading-area" :aria-busy="busy ? 'true' : null" data-loading-area>
+        {{template "load-error" "Abfragen konnten nicht geladen werden"}}
+
+        <div x-show="loaded && !rows.length && !loadError" x-cloak class="{{cls "panel-weit"}} m-3">
+            <div class="text-center">
+                <div class="{{cls "card"}}" x-text="filtered ? 'Keine passenden Abfragen' : 'Noch keine Abfragen'"></div>
+                <p class="mt-2 text-sm text-gray-500 dark:text-gray-400"
+                    x-text="filtered ? 'Ändere die Filter oder setze sie zurück.' : 'Sobald Geräte diesen DNS-Server nutzen, erscheinen ihre Anfragen hier. Ist das Abfragelog in den Einstellungen ausgeschaltet, bleibt die Liste leer.'"></p>
+            </div>
+        </div>
+
+        <div x-show="rows.length" x-cloak class="{{cls "panel-0"}} relative m-3 overflow-x-auto">
+            <table class="w-full text-left text-xs text-gray-900 dark:text-gray-100">
+                <thead class="border-b border-gray-200 uppercase tracking-wide text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                    <tr><th class="px-3 py-2">Zeit</th><th class="px-3 py-2">Client</th><th class="px-3 py-2">Domain</th><th class="px-3 py-2">Status</th>
+                        <th class="hidden px-3 py-2 lg:table-cell">Antwort</th><th class="px-3 py-2 text-right">Dauer</th><th class="px-3 py-2"><span class="sr-only">Aktionen</span></th></tr>
+                </thead>
+                <tbody class="{{cls "tbody"}}">
+                    <template x-for="r in rows" :key="r.id">
+                        <tr class="align-top hover:bg-gray-50 dark:hover:bg-gray-700/40">
+                            <td class="whitespace-nowrap px-3 py-2 tabular-nums" x-text="stamp(r.ts)"></td>
+                            <td class="px-3 py-2">
+                                <button type="button" x-on:click="filterClient(r.client_ip)" data-tip="Nur diesen Client zeigen" class="text-left hover:underline">
+                                    <template x-if="r.client_name">
+                                        <span><span class="block" x-text="r.client_name"></span><span class="block font-mono text-gray-500 dark:text-gray-400" x-text="r.client_ip"></span></span>
+                                    </template>
+                                    <template x-if="!r.client_name"><span class="font-mono" x-text="r.client_ip"></span></template>
+                                </button>
+                            </td>
+                            <td class="max-w-xs px-3 py-2">
+                                <span class="block break-all font-mono" x-text="r.name"></span>
+                                <span class="text-gray-500 dark:text-gray-400" x-text="r.qtype + (r.cached ? ' · aus dem Cache' : '')"></span>
+                            </td>
+                            <td class="px-3 py-2">
+                                <span class="inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold" :class="badge(r.status)" x-text="statusLabel(r.status)"></span>
+                                <span x-show="detail(r)" class="mt-0.5 block text-gray-500 dark:text-gray-400" x-text="detail(r)"></span>
+                                <span x-show="r.rule" class="block break-all font-mono text-gray-500 dark:text-gray-400" data-tip="Regel"><span class="sr-only">Regel: </span><span x-text="r.rule"></span></span>
+                            </td>
+                            <td class="hidden max-w-xs px-3 py-2 lg:table-cell">
+                                <span class="block break-all font-mono"><template x-if="r.country"><span class="font-sans" :data-tip="cname(r.country)" data-country-flag><span aria-hidden="true" x-text="flag(r.country)"></span><span class="sr-only" x-text="cname(r.country) + ': '"></span> </span></template><span x-text="r.answer !== '' ? r.answer : '–'"></span></span>
+                                <span class="text-gray-500 dark:text-gray-400" x-text="r.rcode + (r.upstream ? ' · ' + r.upstream : '')"></span>
+                            </td>
+                            <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums" x-text="ms(r.elapsed_ms)"></td>
+                            <td class="px-3 py-2">
+                                <div class="flex justify-end gap-1">
+                                    <template x-if="own(r)">
+                                        <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="quick(r.name, 'remove')" :aria-label="'Eigene Regel für ' + r.name + ' entfernen'"
+                                            :data-tip="'Eigene Regel (' + (own(r) === 'block' ? 'blockiert' : 'erlaubt') + ') entfernen'">Regel entfernen</button>
+                                    </template>
+                                    <template x-if="r.status === 'blocked_country'">
+                                        <a href="/countries" class="inline-flex items-center rounded-lg border border-gray-300 px-2.5 py-1 text-xs font-DINPro-bold text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700" data-country-link>Länderfilter</a>
+                                    </template>
+                                    <template x-if="quickable(r.name) && (isBlocked(r.status) || own(r) === 'block') && own(r) !== 'allow'">
+                                        <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="quick(r.name, 'allow')" :aria-label="r.name + ' erlauben'">Erlauben</button>
+                                    </template>
+                                    <template x-if="quickable(r.name) && !(isBlocked(r.status) || own(r) === 'block') && own(r) !== 'block'">
+                                        <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="quick(r.name, 'block')" :aria-label="r.name + ' blockieren'">Blockieren</button>
+                                    </template>
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 p-3 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                <span x-text="plural(rows.length, 'Abfrage', 'Abfragen') + ' geladen'"></span>
+                <button type="button" x-show="nextBefore > 0" class="{{cls "btn-sm-gray"}}" :disabled="moreBusy" x-on:click="more()">Mehr laden</button>
+            </div>
+        </div>
+    </div>
+</div>
+{{end}}
