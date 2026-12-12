@@ -4,7 +4,7 @@ DNS-Filter für das ganze Netz, nach dem Vorbild von AdGuard Home und Pi-hole: E
 aller Geräte, blockiert Werbung, Tracker und unerwünschte Dienste, beantwortet eigene Zonen und Einträge und
 fragt alles andere verschlüsselt bei Quad9 oder Cloudflare an. Für Heimnetze und kleine Büros.
 
-Teil von PK95 – läuft eigenständig oder unter [PK95 Core](https://github.com/PhilippKuhlmann/pk95core).
+Teil von PK95 – läuft eigenständig oder unter [PK95 Core](https://github.com/PhilippKuhlmann/pk95core). Mehr auf [pk95.de](https://pk95.de/produkte/dns/).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
