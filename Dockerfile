@@ -4,7 +4,7 @@
 # Läuft als root im Container (Port 53, keine Datei-Capabilities im unprivilegierten LXC).
 
 # Die Build-Stufe läuft auf der Plattform des Builders und kompiliert quer (schneller als Go unter QEMU).
-FROM --platform=$BUILDPLATFORM golang:1.26-trixie AS build
+FROM --platform=$BUILDPLATFORM golang:1.26.12-trixie AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
