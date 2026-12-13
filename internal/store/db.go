@@ -32,7 +32,38 @@ var migrations = []migration{
 		ALTER TABLE stats_hours ADD COLUMN country_blocked INTEGER NOT NULL DEFAULT 0;
 		ALTER TABLE stats_hours ADD COLUMN country_unknown INTEGER NOT NULL DEFAULT 0`), // 4: countries (GeoIP)
 	execMigration(`ALTER TABLE stats_hours ADD COLUMN unknown_blocked INTEGER NOT NULL DEFAULT 0`), // 5: list-blocked names without a known country
+	execMigration(schemaV6), // 6: passkeys, "Angemeldet bleiben" and the password confirmation of a session
 }
+
+// schemaV6 adds the passkeys of the standalone interface (docs/api.md → Passkeys): a random
+// WebAuthn user handle per user (created on first use), the passkeys themselves, and per
+// session whether it was started with "Angemeldet bleiben" and when its password was last
+// confirmed (0: never, e.g. a passkey login).
+const schemaV6 = `
+ALTER TABLE users ADD COLUMN passkey_handle BLOB;
+CREATE UNIQUE INDEX users_passkey_handle ON users (passkey_handle);
+
+ALTER TABLE sessions ADD COLUMN remember INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN confirmed_at INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE passkeys (
+	id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id            INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+	credential_id      BLOB    NOT NULL UNIQUE,
+	public_key         BLOB    NOT NULL,
+	sign_count         INTEGER NOT NULL DEFAULT 0,
+	transports         TEXT    NOT NULL DEFAULT '[]',
+	aaguid             BLOB    NOT NULL DEFAULT x'',
+	backup_eligible    INTEGER NOT NULL DEFAULT 0,
+	backup_state       INTEGER NOT NULL DEFAULT 0,
+	attestation_type   TEXT    NOT NULL DEFAULT '',
+	attestation_format TEXT    NOT NULL DEFAULT '',
+	name               TEXT    NOT NULL,
+	created_at         INTEGER NOT NULL DEFAULT 0,
+	last_used_at       INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX passkeys_user ON passkeys (user_id);
+`
 
 func execMigration(ddl string) migration {
 	return func(tx *sql.Tx) error {

@@ -61,6 +61,9 @@ type Deps struct {
 	Version   string
 	CoreMode  bool
 	CoreToken string
+	// UIURL is the HTTPS address of the standalone interface (PK95_UI_URL): the relying party
+	// of its passkeys. Empty: no passkeys. Not used in Core mode.
+	UIURL     string
 	DataDir   string // initial-admin-password lives here
 	StartedAt time.Time
 	Now       func() time.Time // nil = time.Now
@@ -100,6 +103,7 @@ type API struct {
 	recordsMu sync.Mutex // serializes zone and record writes (validation against the stored set)
 
 	ui *uiTemplates // standalone web interface (nil in Core mode)
+	pk *passkeys    // passkeys of the interface (nil in Core mode)
 }
 
 // New builds the handler.
@@ -114,6 +118,12 @@ func New(d Deps) *API {
 	a.initToken()
 	if !d.CoreMode {
 		a.ui = loadTemplates()
+		a.pk = newPasskeys(d.UIURL)
+		if a.pk.wa != nil {
+			slog.Info("api: passkeys on", "origin", a.pk.origin)
+		} else if d.UIURL != "" {
+			slog.Warn("api: passkeys off", "reason", a.pk.off)
+		}
 	}
 	a.routes()
 	a.handler = a.secure(a.limitBody(a.requireJSON(a.auth(a.mux))))
@@ -206,6 +216,14 @@ func (a *API) routes() {
 		m.HandleFunc("GET /login", a.handleLoginPage)
 		m.HandleFunc("POST /login", a.handleLoginForm)
 		m.HandleFunc("POST /logout", a.handleLogoutForm)
+		// Passkeys (GET /account itself is a page of handleWeb).
+		m.HandleFunc("GET /login/passkey/options", a.handlePasskeyLoginOptions)
+		m.HandleFunc("POST /login/passkey", a.handlePasskeyLogin)
+		m.HandleFunc("GET /account/passkeys", a.account(a.handlePasskeyList))
+		m.HandleFunc("GET /account/passkeys/options", a.account(a.handlePasskeyCreateOptions))
+		m.HandleFunc("POST /account/passkeys", a.account(a.handlePasskeyCreate))
+		m.HandleFunc("DELETE /account/passkeys/{id}", a.account(a.handlePasskeyDelete))
+		m.HandleFunc("POST /account/confirm", a.account(a.handleConfirm))
 		m.HandleFunc("GET /ui/", a.handleAsset)
 		m.HandleFunc("GET /static/", a.handleAsset)
 	}
@@ -241,11 +259,13 @@ func (a *API) limitBody(next http.Handler) http.Handler {
 }
 
 // requireJSON answers 415 for writing requests without Content-Type application/json
-// (an additional CSRF guard for the cookie session). The form posts of the standalone
-// login page (POST /login, POST /logout) are exempt; they carry a CSRF token.
+// (an additional CSRF guard for the cookie session). Exempt in the standalone interface, all
+// with a CSRF token: the form posts of the login page and the user menu (POST /login, POST
+// /logout) and removing a passkey (DELETE /account/passkeys/{id}, sent without a body).
 func (a *API) requireJSON(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !a.d.CoreMode && r.Method == http.MethodPost && (r.URL.Path == "/login" || r.URL.Path == "/logout") {
+		if !a.d.CoreMode && (r.Method == http.MethodPost && (r.URL.Path == "/login" || r.URL.Path == "/logout") ||
+			r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/account/passkeys/")) {
 			next.ServeHTTP(w, r)
 			return
 		}

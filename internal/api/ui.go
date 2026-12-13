@@ -93,6 +93,7 @@ type pageData struct {
 
 type loginData struct {
 	AppID, AppName, Version, CSRF, Username, Error, Tagline string
+	Remember                                                bool
 }
 
 // uiTemplates are the parsed page templates: one per menu key, plus the login page.
@@ -119,6 +120,9 @@ func loadTemplates() *uiTemplates {
 		t.pages[item.Key] = template.Must(template.New("layout.html").Funcs(funcs).
 			ParseFS(web.FS, "templates/layout.html", "templates/partials.html", "templates/pages/"+item.Key+".html"))
 	}
+	// /account (user menu → "Passkeys") is no menu page.
+	t.pages[accountKey] = template.Must(template.New("layout.html").Funcs(funcs).
+		ParseFS(web.FS, "templates/layout.html", "templates/partials.html", "templates/pages/"+accountKey+".html"))
 	t.login = template.Must(template.New("login.html").Funcs(funcs).ParseFS(web.FS, "templates/login.html"))
 	return t
 }
@@ -160,6 +164,7 @@ var uiClasses = map[string]string{
 	"btn-gray":      btnBase + " " + btnMd + " " + btnGray,
 	"btn-sm":        btnBase + " " + btnSm + " " + btnBlue,
 	"btn-sm-gray":   btnBase + " " + btnSm + " " + btnGray,
+	"btn-feld":      btnBase + " " + btnFeld + " " + btnBlue,
 	"btn-feld-gray": btnBase + " " + btnFeld + " " + btnGray,
 	"panel":         panelCls + " p-5",
 	"panel-0":       panelCls,
@@ -226,8 +231,14 @@ func pagePath(key string) string {
 	return "/" + key
 }
 
-// pageKey returns the menu key of a page address.
+// accountKey is the page /account: the passkeys of the user (behind the user menu).
+const accountKey = "account"
+
+// pageKey returns the menu key of a page address (or accountKey for /account).
 func pageKey(p string) (string, bool) {
+	if p == "/"+accountKey {
+		return accountKey, true
+	}
 	for _, item := range ManifestFor("").Menu {
 		if pagePath(item.Key) == p {
 			return item.Key, true
@@ -262,7 +273,7 @@ func (a *API) handlePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := pageData{
-		Key: key, AppID: appID, AppName: appName, Version: a.d.Version,
+		Key: key, AppID: appID, AppName: appName, Version: a.d.Version, Title: "Passkeys",
 		User: s.user.Username, Initials: initials(s.user.Username), CSRF: deriveToken(s.token, "csrf"),
 	}
 	for _, item := range ManifestFor(a.d.Version).Menu {
@@ -339,11 +350,19 @@ func (a *API) handleAsset(w http.ResponseWriter, r *http.Request) {
 
 // --- Login and logout -----------------------------------------------------------
 
-// loginFormToken returns the CSRF token of the login form, setting the login cookie when
-// the browser has none yet.
-func (a *API) loginFormToken(w http.ResponseWriter, r *http.Request) (string, error) {
+// loginSecret returns the value of the login cookie of the request, or "".
+func loginSecret(r *http.Request) string {
 	if c, err := r.Cookie(loginCookie); err == nil && len(c.Value) >= 32 && len(c.Value) <= 200 {
-		return deriveToken(c.Value, "login"), nil
+		return c.Value
+	}
+	return ""
+}
+
+// ensureLoginSecret returns the value of the login cookie, setting a new cookie when the
+// browser has none yet. It binds the CSRF token of the login page and its passkey challenges.
+func (a *API) ensureLoginSecret(w http.ResponseWriter, r *http.Request) (string, error) {
+	if v := loginSecret(r); v != "" {
+		return v, nil
 	}
 	v, err := newSessionToken()
 	if err != nil {
@@ -353,10 +372,32 @@ func (a *API) loginFormToken(w http.ResponseWriter, r *http.Request) (string, er
 		Name: loginCookie, Value: v, Path: "/login",
 		HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteStrictMode,
 	})
+	return v, nil
+}
+
+// loginFormToken returns the CSRF token of the login form, setting the login cookie when
+// the browser has none yet.
+func (a *API) loginFormToken(w http.ResponseWriter, r *http.Request) (string, error) {
+	v, err := a.ensureLoginSecret(w, r)
+	if err != nil {
+		return "", err
+	}
 	return deriveToken(v, "login"), nil
 }
 
-func (a *API) renderLogin(w http.ResponseWriter, r *http.Request, status int, username, msg string) {
+// validLoginCSRF checks the CSRF token of a request from the login page (form field or header).
+func validLoginCSRF(r *http.Request) bool {
+	v := loginSecret(r)
+	return v != "" && tokenEqual(submittedCSRF(r), deriveToken(v, "login"))
+}
+
+// clearLoginCookie removes the login cookie after a successful login.
+func clearLoginCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{Name: loginCookie, Value: "", Path: "/login", MaxAge: -1,
+		HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteStrictMode})
+}
+
+func (a *API) renderLogin(w http.ResponseWriter, r *http.Request, status int, username, msg string, remember bool) {
 	tok, err := a.loginFormToken(w, r)
 	if err != nil {
 		internalError(w, r, err)
@@ -367,7 +408,7 @@ func (a *API) renderLogin(w http.ResponseWriter, r *http.Request, status int, us
 	}
 	a.renderHTML(w, r, status, a.ui.login, loginData{
 		AppID: appID, AppName: appName, Version: a.d.Version, CSRF: tok,
-		Username: username, Error: msg, Tagline: loginTagline,
+		Username: username, Error: msg, Tagline: loginTagline, Remember: remember,
 	})
 }
 
@@ -377,19 +418,20 @@ func (a *API) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	a.renderLogin(w, r, http.StatusOK, "", "")
+	a.renderLogin(w, r, http.StatusOK, "", "", false)
 }
 
-// handleLoginForm: POST /login with username, password and csrf_token (form fields).
+// handleLoginForm: POST /login with username, password, remember ("1": "Angemeldet bleiben")
+// and csrf_token (form fields).
 func (a *API) handleLoginForm(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
-		a.renderLogin(w, r, http.StatusBadRequest, "", "Die Anfrage konnte nicht gelesen werden.")
+		a.renderLogin(w, r, http.StatusBadRequest, "", "Die Anfrage konnte nicht gelesen werden.", false)
 		return
 	}
 	username := strings.TrimSpace(r.PostFormValue("username"))
-	c, err := r.Cookie(loginCookie)
-	if err != nil || !tokenEqual(r.PostFormValue(csrfField), deriveToken(c.Value, "login")) {
-		a.renderLogin(w, r, http.StatusForbidden, username, msgLoginStale)
+	remember := r.PostFormValue("remember") == "1"
+	if !validLoginCSRF(r) {
+		a.renderLogin(w, r, http.StatusForbidden, username, msgLoginStale, remember)
 		return
 	}
 	u, status, msg := a.authenticate(r, username, r.PostFormValue("password"))
@@ -398,15 +440,14 @@ func (a *API) handleLoginForm(w http.ResponseWriter, r *http.Request) {
 			msg = msgInternal
 			status = http.StatusInternalServerError
 		}
-		a.renderLogin(w, r, status, username, msg)
+		a.renderLogin(w, r, status, username, msg, remember)
 		return
 	}
-	if err := a.startSession(w, r, u); err != nil {
+	if err := a.startSession(w, r, u, remember, true); err != nil {
 		internalError(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: loginCookie, Value: "", Path: "/login", MaxAge: -1,
-		HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteStrictMode})
+	clearLoginCookie(w, r)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 

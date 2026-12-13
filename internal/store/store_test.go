@@ -428,14 +428,14 @@ func TestUsersAndSessions(t *testing.T) {
 		hash string
 		exp  int64
 	}{{"a", 100}, {"b", 200}, {"c", 300}} {
-		if err := s.CreateSession(sess.hash, u.ID, sess.exp); err != nil {
+		if err := s.CreateSession(Session{TokenHash: sess.hash, UserID: u.ID, ExpiresAt: sess.exp}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.CreateSession("a", u.ID, 1); !errors.Is(err, ErrDuplicate) {
+	if err := s.CreateSession(Session{TokenHash: "a", UserID: u.ID, ExpiresAt: 1}); !errors.Is(err, ErrDuplicate) {
 		t.Fatalf("dup session: %v", err)
 	}
-	if err := s.CreateSession("z", 999, 1); err == nil {
+	if err := s.CreateSession(Session{TokenHash: "z", UserID: 999, ExpiresAt: 1}); err == nil {
 		t.Fatal("session for unknown user must fail (foreign key)")
 	}
 
@@ -450,7 +450,7 @@ func TestUsersAndSessions(t *testing.T) {
 		{"x", 0, false},
 	}
 	for _, tt := range tests {
-		got, err := s.SessionUser(tt.hash, tt.now)
+		got, _, err := s.SessionUser(tt.hash, tt.now)
 		if tt.ok && (err != nil || got.ID != u.ID || got.PasswordHash != "hash2") {
 			t.Errorf("SessionUser(%s,%d) = %+v %v", tt.hash, tt.now, got, err)
 		}
@@ -462,27 +462,27 @@ func TestUsersAndSessions(t *testing.T) {
 	if err := s.PruneSessions(150); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SessionUser("a", 0); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.SessionUser("a", 0); !errors.Is(err, ErrNotFound) {
 		t.Fatal("a should be pruned")
 	}
 	if err := s.DeleteUserSessions(u.ID, "c"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SessionUser("b", 0); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.SessionUser("b", 0); !errors.Is(err, ErrNotFound) {
 		t.Fatal("b should be removed")
 	}
-	if _, err := s.SessionUser("c", 0); err != nil {
+	if _, _, err := s.SessionUser("c", 0); err != nil {
 		t.Fatal("c should be kept")
 	}
 	if err := s.DeleteSession("c"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SessionUser("c", 0); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.SessionUser("c", 0); !errors.Is(err, ErrNotFound) {
 		t.Fatal("c should be removed")
 	}
 	// DeleteUserSessions with "" removes all; cascade on user removal.
-	s.CreateSession("d", u.ID, 1000)
-	s.CreateSession("e", u.ID, 1000)
+	s.CreateSession(Session{TokenHash: "d", UserID: u.ID, ExpiresAt: 1000})
+	s.CreateSession(Session{TokenHash: "e", UserID: u.ID, ExpiresAt: 1000})
 	if err := s.DeleteUserSessions(u.ID, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -491,7 +491,7 @@ func TestUsersAndSessions(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("sessions left: %d", n)
 	}
-	s.CreateSession("f", u.ID, 1000)
+	s.CreateSession(Session{TokenHash: "f", UserID: u.ID, ExpiresAt: 1000})
 	if _, err := s.DB.Exec(`DELETE FROM users WHERE id = ?`, u.ID); err != nil {
 		t.Fatal(err)
 	}

@@ -401,23 +401,57 @@ func (s *Store) SetPasswordHash(userID int64, hash string) error {
 	return affected(s.DB.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, hash, userID))
 }
 
-// CreateSession stores a session by the SHA-256 hex hash of its token.
-func (s *Store) CreateSession(tokenHash string, userID int64, expiresAt int64) error {
-	_, err := s.DB.Exec(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)`,
-		tokenHash, userID, expiresAt)
-	return mapErr(err)
-}
-
-// SessionUser returns the user of a session that has not expired at now, or ErrNotFound.
-func (s *Store) SessionUser(tokenHash string, now int64) (User, error) {
+// UserByID returns the user or ErrNotFound.
+func (s *Store) UserByID(id int64) (User, error) {
 	var u User
-	err := s.DB.QueryRow(`SELECT u.id, u.username, u.password_hash FROM sessions s
-		JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`, tokenHash, now).
+	err := s.DB.QueryRow(`SELECT id, username, password_hash FROM users WHERE id = ?`, id).
 		Scan(&u.ID, &u.Username, &u.PasswordHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
 	return u, err
+}
+
+// Session is a login of the standalone web UI, stored by the SHA-256 hex hash of its token.
+type Session struct {
+	TokenHash   string
+	UserID      int64
+	ExpiresAt   int64 // unix ms
+	Remember    bool  // "Angemeldet bleiben": fixed lifetime, otherwise extended while in use
+	ConfirmedAt int64 // unix ms of the last password check of this session, 0 = never
+}
+
+// CreateSession stores a session. ErrDuplicate.
+func (s *Store) CreateSession(sess Session) error {
+	_, err := s.DB.Exec(`INSERT INTO sessions (token_hash, user_id, expires_at, remember, confirmed_at)
+		VALUES (?, ?, ?, ?, ?)`, sess.TokenHash, sess.UserID, sess.ExpiresAt, boolInt(sess.Remember), sess.ConfirmedAt)
+	return mapErr(err)
+}
+
+// SessionUser returns the user and the session that has not expired at now, or ErrNotFound.
+func (s *Store) SessionUser(tokenHash string, now int64) (User, Session, error) {
+	var u User
+	sess := Session{TokenHash: tokenHash}
+	err := s.DB.QueryRow(`SELECT u.id, u.username, u.password_hash, s.expires_at, s.remember, s.confirmed_at
+		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`, tokenHash, now).
+		Scan(&u.ID, &u.Username, &u.PasswordHash, &sess.ExpiresAt, &sess.Remember, &sess.ConfirmedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, Session{}, ErrNotFound
+	}
+	sess.UserID = u.ID
+	return u, sess, err
+}
+
+// ExtendSession moves the expiry of a session to expiresAt (never backwards).
+func (s *Store) ExtendSession(tokenHash string, expiresAt int64) error {
+	_, err := s.DB.Exec(`UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at < ?`,
+		expiresAt, tokenHash, expiresAt)
+	return err
+}
+
+// ConfirmSession records a password check of the session at ms. ErrNotFound.
+func (s *Store) ConfirmSession(tokenHash string, at int64) error {
+	return affected(s.DB.Exec(`UPDATE sessions SET confirmed_at = ? WHERE token_hash = ?`, at, tokenHash))
 }
 
 // DeleteSession removes one session.

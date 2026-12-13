@@ -27,8 +27,17 @@ import (
 )
 
 const (
-	sessionCookie   = "pk95dns_session"
-	sessionTTL      = 7 * 24 * time.Hour
+	sessionCookie = "pk95dns_session"
+	// rememberTTL is the fixed lifetime of a session with "Angemeldet bleiben" (cookie Max-Age
+	// and server side alike).
+	rememberTTL = 30 * 24 * time.Hour
+	// sessionIdle ends a session without "Angemeldet bleiben" after this long without a
+	// request (as Core's SESSION_LIFETIME of 120 minutes). Its cookie has no Max-Age, so the
+	// browser drops it when it closes; the server-side limit covers browsers that restore
+	// sessions and cookies that leaked.
+	sessionIdle = 2 * time.Hour
+	// sessionTouch: an idle session is extended at most once per this interval (one write).
+	sessionTouch    = time.Minute
 	minTokenLen     = 32
 	minPasswordLen  = 12
 	maxPasswordLen  = 72 // bcrypt limit (bytes)
@@ -126,6 +135,7 @@ type session struct {
 	user      store.User
 	token     string // the cookie value; the CSRF token is derived from it
 	tokenHash string
+	stored    store.Session
 }
 
 func sessionOf(r *http.Request) (session, bool) {
@@ -140,14 +150,25 @@ func (a *API) sessionFromCookie(r *http.Request) (session, bool) {
 		return session{}, false
 	}
 	h := hashToken(c.Value)
-	u, err := a.d.Store.SessionUser(h, a.d.Now().UnixMilli())
+	now := a.d.Now()
+	u, st, err := a.d.Store.SessionUser(h, now.UnixMilli())
 	if err != nil {
 		if !errors.Is(err, store.ErrNotFound) {
 			slog.Warn("api: session lookup failed", "error", err)
 		}
 		return session{}, false
 	}
-	return session{user: u, token: c.Value, tokenHash: h}, true
+	// A session without "Angemeldet bleiben" lives on while it is used.
+	if !st.Remember {
+		if next := now.Add(sessionIdle).UnixMilli(); next-st.ExpiresAt >= sessionTouch.Milliseconds() {
+			if err := a.d.Store.ExtendSession(h, next); err != nil {
+				slog.Warn("api: extending the session failed", "error", err)
+			} else {
+				st.ExpiresAt = next
+			}
+		}
+	}
+	return session{user: u, token: c.Value, tokenHash: h, stored: st}, true
 }
 
 // auth protects /api/* and /core/* (except GET /core/health and the login routes).
@@ -233,6 +254,7 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
+		Remember bool   `json:"remember"`
 	}
 	// The body is read before the attempt is counted: a broken request is no failed login.
 	key := loginKey(clientIP(r))
@@ -251,7 +273,7 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, status, msg)
 		return
 	}
-	if err := a.startSession(w, r, u); err != nil {
+	if err := a.startSession(w, r, u, body.Remember, true); err != nil {
 		internalError(w, r, err)
 		return
 	}
@@ -268,7 +290,7 @@ func (a *API) authenticate(r *http.Request, username, password string) (store.Us
 	// The attempt is counted before the password check, in one locked step: parallel
 	// requests cannot all pass the check before the first failure is recorded.
 	if !a.limiter.reserve(key, now) {
-		return store.User{}, http.StatusTooManyRequests, "Zu viele fehlgeschlagene Anmeldungen. Bitte in 15 Minuten erneut versuchen."
+		return store.User{}, http.StatusTooManyRequests, msgLoginTooMany
 	}
 	u, err := a.d.Store.UserByName(strings.TrimSpace(username))
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -299,19 +321,31 @@ func (a *API) authenticate(r *http.Request, username, password string) (store.Us
 }
 
 // startSession creates a new session for u and sets its cookie (a new token on every login).
-func (a *API) startSession(w http.ResponseWriter, r *http.Request, u store.User) error {
+// remember ("Angemeldet bleiben"): 30 days, cookie with Max-Age; otherwise a browser-session
+// cookie and sessionIdle on the server. passwordChecked: the login checked the password, which
+// counts as a confirmation for changing passkeys (a passkey login does not).
+func (a *API) startSession(w http.ResponseWriter, r *http.Request, u store.User, remember, passwordChecked bool) error {
 	now := a.d.Now()
 	token, err := newSessionToken()
 	if err != nil {
 		return err
 	}
-	if err := a.d.Store.CreateSession(hashToken(token), u.ID, now.Add(sessionTTL).UnixMilli()); err != nil {
+	st := store.Session{TokenHash: hashToken(token), UserID: u.ID, Remember: remember, ExpiresAt: now.Add(sessionIdle).UnixMilli()}
+	maxAge := 0 // no Max-Age: the cookie ends with the browser
+	if remember {
+		st.ExpiresAt = now.Add(rememberTTL).UnixMilli()
+		maxAge = int(rememberTTL / time.Second)
+	}
+	if passwordChecked {
+		st.ConfirmedAt = now.UnixMilli()
+	}
+	if err := a.d.Store.CreateSession(st); err != nil {
 		return err
 	}
 	if err := a.d.Store.PruneSessions(now.UnixMilli()); err != nil {
 		slog.Warn("api: pruning sessions failed", "error", err)
 	}
-	a.setSessionCookie(w, r, token, int(sessionTTL/time.Second))
+	a.setSessionCookie(w, r, token, maxAge)
 	return nil
 }
 

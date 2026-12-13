@@ -230,7 +230,7 @@ func TestStandaloneLoginFlow(t *testing.T) {
 	}
 	c := sessionCookieOf(t, w)
 	if !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Secure || c.Path != "/" ||
-		c.MaxAge != int((7*24*time.Hour)/time.Second) || len(c.Value) < 40 {
+		c.MaxAge != 0 || len(c.Value) < 40 { // without "remember": a browser-session cookie
 		t.Errorf("cookie = %+v", c)
 	}
 	// Only the hash is stored.

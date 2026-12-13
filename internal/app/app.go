@@ -39,6 +39,8 @@ type Config struct {
 	CoreMode  bool
 	CoreURL   string
 	CoreToken string
+	// UIURL is the HTTPS address of the standalone interface (PK95_UI_URL), needed for passkeys.
+	UIURL string
 	// NoGeoDownload: do not download the country database (PK95DNS_GEOIP=off; tests).
 	// An existing file is not loaded either; countries then stay unavailable.
 	NoGeoDownload bool
@@ -376,6 +378,7 @@ func (a *app) handler() http.Handler {
 		Version:        a.cfg.Version,
 		CoreMode:       a.cfg.CoreMode,
 		CoreToken:      a.cfg.CoreToken,
+		UIURL:          a.cfg.UIURL,
 		DataDir:        a.cfg.DataDir,
 		StartedAt:      a.started,
 	})
