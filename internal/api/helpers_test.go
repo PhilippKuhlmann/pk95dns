@@ -48,6 +48,7 @@ type env struct {
 	listServer *httptest.Server
 	listBody   atomic.Value // string
 	cookie     *http.Cookie
+	deps       Deps // for restart
 }
 
 type envOpt func(d *Deps)
@@ -119,13 +120,31 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	for _, o := range opts {
 		o(&d)
 	}
+	e.deps = d
 	e.api = New(d)
 	t.Cleanup(func() {
 		e.listServer.Close()
 		waitLists(e.lists)
-		st.Close()
+		e.st.Close()
 	})
 	return e
+}
+
+// restart simulates a container restart: the database is closed and opened again, and a new
+// API is built on it. Everything held only in memory (login limiter, challenges) is gone.
+func (e *env) restart() {
+	e.t.Helper()
+	waitLists(e.lists)
+	if err := e.st.Close(); err != nil {
+		e.t.Fatal(err)
+	}
+	st, err := store.Open(filepath.Join(e.dir, "pk95dns.db"))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.st = st
+	e.deps.Store = st
+	e.api = New(e.deps)
 }
 
 // waitLists waits until no list download is running.

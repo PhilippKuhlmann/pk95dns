@@ -12,6 +12,8 @@ services:
     environment:
       PK95DNS_LISTEN: 0.0.0.0:8053
       PK95DNS_DNS_LISTEN: ":53"
+      # HTTPS-Adresse der Oberfläche hinter dem Reverse Proxy; schaltet die Anmeldung mit Passkey ein.
+      # PK95_UI_URL: https://dns.example.com
       TZ: Europe/Berlin
     volumes:
       - pk95dns_data:/var/lib/pk95dns

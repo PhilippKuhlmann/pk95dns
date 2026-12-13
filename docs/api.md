@@ -25,13 +25,18 @@ than 32 chars never match). The login routes and the web UI are off: `/api/login
 `401 {"error": "PK95 DNS wird über PK95 Core verwaltet"}`, `/` serves a short HTML note.
 
 **Standalone mode**: session cookie `pk95dns_session` (HttpOnly, SameSite=Strict, Secure when the
-request came over TLS or with `X-Forwarded-Proto: https`, 7 days). On first start the account `admin` gets a random password,
+request came over TLS or with `X-Forwarded-Proto: https`). With `remember` („Angemeldet bleiben“) the session
+lasts 30 days, cookie with `Max-Age` and the same expiry on the server. Without it the cookie has no `Max-Age`
+(it ends with the browser) and the server ends the session after 2 hours without a request (sliding, like
+Core's `SESSION_LIFETIME` of 120 minutes). Sessions are stored in the database `pk95dns.db` in the data
+volume (mode 0600) as the SHA-256 of the cookie, never the cookie itself, so they survive a restart of the
+container (the nightly auto-update); expired ones are deleted hourly. On first start the account `admin` gets a random password,
 written to `<data dir>/initial-admin-password` (0600) and logged once. The file is removed after
 the first password change.
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /api/login` | `{"username","password"}` | `200 {"username"}` + cookie; `401` wrong; `429` after 5 failures per client in 15 min (client = IPv4 address or IPv6 /64; attempts in flight count, so parallel requests cannot exceed the limit) |
+| `POST /api/login` | `{"username","password","remember"}` (`remember` optional, boolean) | `200 {"username"}` + cookie; `401` wrong; `429` after 5 failures per client in 15 min (client = IPv4 address or IPv6 /64; attempts in flight count, so parallel requests cannot exceed the limit) |
 | `POST /api/logout` | – | `204` |
 | `GET /api/me` | – | `200 {"username","core_mode":false}` or `401` |
 | `POST /api/password` | `{"current","new"}` | `204`; `422` fields `current` (wrong) / `new` (min. 12 chars) |
@@ -48,14 +53,45 @@ Bearer token are not affected.
 |---|---|
 | `GET /`, `/log`, `/lists`, `/rules`, `/records`, `/services`, `/countries`, `/clients`, `/settings` | HTML page; `303 /login` without session |
 | `GET /login` | login form with its own CSRF token (cookie `pk95dns_login`, path `/login`); `303 /` when signed in |
-| `POST /login` | form `username`, `password`, `csrf_token`: `303 /` + session cookie; `401` wrong; `403` stale form; `429` lockout (shared with `/api/login`) |
+| `POST /login` | form `username`, `password`, `remember` (`1` = 30 days), `csrf_token`: `303 /` + session cookie; `401` wrong; `403` stale form; `429` lockout (shared with `/api/login`) |
 | `POST /logout` | form `csrf_token`: `303 /login`; `403` without a valid token |
+| `GET /account` | page „Passkeys“ (list, add, remove); says why when passkeys are off; `303 /login` without session |
 | `GET /ui/*` | UI kit of PK95 Core (`pk95.css`, `pk95.js`, fonts, icons) |
 | `GET /static/app.js` | the page components (Alpine) |
 
 HTML pages are sent with `Cache-Control: no-store` and a CSP that allows `'unsafe-eval'` for scripts
 (Alpine's standard build); JSON answers keep the strict CSP without it. Password fields are write-only:
 no page or API answer contains a password, token or other secret, not even masked.
+
+**Passkeys** (standalone only, 1.6.0; UI kit contract of PK95 Core 1.38.0). WebAuthn with
+`go-webauthn/webauthn`: relying party id = host of `PK95_UI_URL`, origin = its origin, name `PK95 DNS`;
+discoverable credentials (`residentKey: required`), `userVerification: preferred`, `attestation: none`, ES256
+and the other usual algorithms. The server checks origin, rp id, challenge, signature and the sign counter
+(a counter that does not rise is refused, unless both are 0). `PK95_UI_URL` must be `https://<name>`;
+`http://localhost` and `http://*.localhost` are allowed for development (browsers treat them as secure),
+IP addresses never (WebAuthn forbids them). Without a usable `PK95_UI_URL` every route below answers
+`404 {"error": "Passkeys sind hier nicht eingerichtet: …"}` (the text names the reason), the login page shows
+no passkey button and `/account` shows the reason. In Core mode the routes do not exist.
+
+Challenges are kept on the server, bound to the login cookie (`pk95dns_login`) or the session, valid for
+5 minutes and usable once. Options are answered as `{"options": {…}}` in the WebAuthn JSON form
+(`PublicKeyCredential.parse…OptionsFromJSON`), `timeout` 120000. Errors are `{"error": "…"}` in German.
+Keys, challenges and credentials are never logged.
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /login/passkey/options` | – | `200 {"options"}`: `rpId`, `challenge`, `allowCredentials: []`, `userVerification` |
+| `POST /login/passkey` | `{"credential": <assertion JSON>, "remember": bool}`, header `X-CSRF-Token` = token of the login form | `200 {"redirect": "/"}` + session cookie (30 days with `remember`, else browser session); `422` unknown, deleted or invalid passkey, wrong origin or rp id, expired or reused challenge, counter not risen; `403` without the login form's token; `429` lockout (shared with the password login, failures count) |
+| `GET /account/passkeys` | – | `200 [{"id","name","authenticator","created_at","last_used_at"}]`, newest first; times in Unix seconds, `last_used_at` `0` = never; `authenticator` = name of the AAGUID (list of laravel/passkeys, as Core) or `""` |
+| `GET /account/passkeys/options` | – | `200 {"options"}` for `navigator.credentials.create` (existing passkeys in `excludeCredentials`); `423` without a recent password confirmation |
+| `POST /account/passkeys` | `{"name": "1–60 characters", "credential": <attestation JSON>}` | `201` with the new item; `422` name, invalid or expired, already registered; `423` |
+| `DELETE /account/passkeys/{id}` | – | `204`; `404` unknown id; `423` |
+| `POST /account/confirm` | `{"password"}` | `204`; `422 {"error": "Das Passwort ist falsch."}`; `429` after 5 failures in 15 min |
+
+`/account/*` needs the session (`401` without) and its CSRF token in `X-CSRF-Token` on every method (`403`).
+Adding and removing need a password confirmed in the last 15 minutes (`423 {"error": "Bitte bestätige zuerst
+dein Passwort."}`): a password login counts, a passkey login does not; `POST /account/confirm` sets it. The
+password stays valid next to the passkeys.
 
 ## Core protocol routes
 

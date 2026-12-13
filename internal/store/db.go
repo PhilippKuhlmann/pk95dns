@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -32,7 +33,38 @@ var migrations = []migration{
 		ALTER TABLE stats_hours ADD COLUMN country_blocked INTEGER NOT NULL DEFAULT 0;
 		ALTER TABLE stats_hours ADD COLUMN country_unknown INTEGER NOT NULL DEFAULT 0`), // 4: countries (GeoIP)
 	execMigration(`ALTER TABLE stats_hours ADD COLUMN unknown_blocked INTEGER NOT NULL DEFAULT 0`), // 5: list-blocked names without a known country
+	execMigration(schemaV6), // 6: passkeys, "Angemeldet bleiben" and the password confirmation of a session
 }
+
+// schemaV6 adds the passkeys of the standalone interface (docs/api.md → Passkeys): a random
+// WebAuthn user handle per user (created on first use), the passkeys themselves, and per
+// session whether it was started with "Angemeldet bleiben" and when its password was last
+// confirmed (0: never, e.g. a passkey login).
+const schemaV6 = `
+ALTER TABLE users ADD COLUMN passkey_handle BLOB;
+CREATE UNIQUE INDEX users_passkey_handle ON users (passkey_handle);
+
+ALTER TABLE sessions ADD COLUMN remember INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sessions ADD COLUMN confirmed_at INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE passkeys (
+	id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id            INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+	credential_id      BLOB    NOT NULL UNIQUE,
+	public_key         BLOB    NOT NULL,
+	sign_count         INTEGER NOT NULL DEFAULT 0,
+	transports         TEXT    NOT NULL DEFAULT '[]',
+	aaguid             BLOB    NOT NULL DEFAULT x'',
+	backup_eligible    INTEGER NOT NULL DEFAULT 0,
+	backup_state       INTEGER NOT NULL DEFAULT 0,
+	attestation_type   TEXT    NOT NULL DEFAULT '',
+	attestation_format TEXT    NOT NULL DEFAULT '',
+	name               TEXT    NOT NULL,
+	created_at         INTEGER NOT NULL DEFAULT 0,
+	last_used_at       INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX passkeys_user ON passkeys (user_id);
+`
 
 func execMigration(ddl string) migration {
 	return func(tx *sql.Tx) error {
@@ -239,8 +271,16 @@ func migrateV2(tx *sql.Tx) error {
 	return err
 }
 
+// dbFileMode is the mode of the database file. It holds the password hash, the passkeys and the
+// sessions ("Angemeldet bleiben" survives restarts), so only the owner may read it. SQLite gives
+// the -wal and -shm files the mode of the database file.
+const dbFileMode = 0o600
+
 // Open opens (creates) the database and runs the migrations.
 func Open(path string) (*Store, error) {
+	if err := restrictFile(path); err != nil {
+		return nil, fmt.Errorf("Datenbank kann nicht geöffnet werden: %w", err)
+	}
 	db, err := sql.Open("sqlite", path+"?"+dsnOptions)
 	if err != nil {
 		return nil, fmt.Errorf("Datenbank kann nicht geöffnet werden: %w", err)
@@ -257,6 +297,24 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("Datenbank-Migration fehlgeschlagen: %w", err)
 	}
 	return s, nil
+}
+
+// restrictFile creates the database file with dbFileMode, or narrows the mode of an existing one
+// (databases of older versions were created 0644).
+func restrictFile(path string) error {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, dbFileMode)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		if err := os.Chmod(p, dbFileMode); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // migrate applies all migrations newer than PRAGMA user_version in ONE transaction together

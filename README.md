@@ -82,8 +82,8 @@ Statistik wären wertlos.
 
 Eigenständig hat PK95 DNS eine eigene Weboberfläche im Design von PK95 Core: dieselben neun Seiten wie unter
 Core (Übersicht, Abfragen, Blocklisten, Eigene Regeln, DNS-Einträge, Dienste, Länder, Clients, Einstellungen),
-hell und dunkel, vom Handy bis zum Desktop. Dazu kommen die Anmeldung und unter **Einstellungen → Konto** die
-Passwortänderung.
+hell und dunkel, vom Handy bis zum Desktop. Dazu kommen die Anmeldung (mit Passwort oder Passkey), unter
+**Einstellungen → Konto** die Passwortänderung und im Benutzermenü die Seite **Passkeys**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/standalone-overview-dark.png">
@@ -100,18 +100,29 @@ Passwortänderung.
   <img alt="PK95 DNS: eigenständige Seite DNS-Einträge mit Zonen, Weiterleitungen und Einträgen" src="docs/screenshots/standalone-records-light.png">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/standalone-login-dark.png">
+  <img alt="PK95 DNS: eigenständige Anmeldung mit „Angemeldet bleiben“ und „Mit Passkey anmelden“" src="docs/screenshots/standalone-login-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/standalone-account-dark.png">
+  <img alt="PK95 DNS: eigenständige Seite Passkeys mit zwei Passkeys und dem Feld für einen neuen" src="docs/screenshots/standalone-account-light.png">
+</picture>
+
 `compose.yaml`:
 
 ```yaml
 services:
   dns:
-    image: ghcr.io/philippkuhlmann/pk95-dns:1.5.0
+    image: ghcr.io/philippkuhlmann/pk95-dns:1.6.0
     container_name: pk95-dns
     restart: unless-stopped
     network_mode: host            # Port 53 und 8053 des Hosts, echte Client-Adressen
     environment:
       PK95DNS_LISTEN: 0.0.0.0:8053  # Weboberfläche und API
       PK95DNS_DNS_LISTEN: ":53"     # DNS über UDP und TCP
+      PK95_UI_URL: https://dns.example.com  # HTTPS-Adresse der Oberfläche, für Passkeys
       TZ: Europe/Berlin
     volumes:
       - pk95dns_data:/var/lib/pk95dns
@@ -140,6 +151,13 @@ verschwindet danach. Anschließend die IP des Servers im Router als DNS-Server e
   einem Reverse Proxy mit `X-Forwarded-Proto: https` auch `Secure`); jede ändernde Anfrage braucht das
   CSRF-Token der Sitzung. Nach fünf Fehlversuchen ist die Anmeldung von dieser Adresse 15 Minuten gesperrt.
   Abmelden über das Benutzermenü oben rechts. Passwörter und andere Geheimnisse gehen nie an den Browser.
+- **Angemeldet bleiben:** Mit dem Haken hält die Sitzung 30 Tage, auch über einen Neustart des Browsers. Ohne
+  ihn endet sie mit dem Browser oder nach zwei Stunden ohne Aktivität. Updates und Neustarts des Containers
+  beenden keine Sitzung.
+- **Passkeys:** Anmelden mit Fingerabdruck, Gesicht oder Geräte-PIN statt Passwort, einzurichten im
+  Benutzermenü unter **Passkeys**. Passkeys brauchen HTTPS, also einen Reverse Proxy mit TLS vor Port 8053,
+  und dessen Adresse in `PK95_UI_URL`. Ohne sie zeigt die Anmeldung keinen Passkey-Knopf. Anlegen und Löschen
+  verlangen das Passwort der letzten 15 Minuten; das Passwort bleibt als Ersatz gültig.
 - Die Weboberfläche läuft nur über HTTP. Port 8053 deshalb nicht ins Internet freigeben; von außen per VPN,
   SSH-Tunnel (`ssh -L 8053:127.0.0.1:8053 root@server`) oder hinter einem Reverse Proxy mit TLS.
 
@@ -152,6 +170,7 @@ verschwindet danach. Anschließend die IP des Servers im Router als DNS-Server e
 | `PK95DNS_DATA_DIR` | `/var/lib/pk95dns` | Datenordner (Datenbank, Listenkopien, Länder-Datenbank, Startpasswort) |
 | `TZ` | – | Zeitzone für das Log und die Tagesbalken der 30-Tage-Statistik |
 | `PK95DNS_GEOIP` | – | `off`: keine Länder-Datenbank laden (keine Länderstatistik, keine Ländersperre) |
+| `PK95_UI_URL` | – | HTTPS-Adresse der Oberfläche hinter dem Reverse Proxy, etwa `https://dns.example.com`; schaltet Passkeys ein (zum Testen geht auch `http://localhost:<port>`) |
 
 Alles Weitere stellt man in der Oberfläche ein. Nachschlagen:
 
