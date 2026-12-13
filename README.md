@@ -152,7 +152,8 @@ verschwindet danach. Anschließend die IP des Servers im Router als DNS-Server e
   CSRF-Token der Sitzung. Nach fünf Fehlversuchen ist die Anmeldung von dieser Adresse 15 Minuten gesperrt.
   Abmelden über das Benutzermenü oben rechts. Passwörter und andere Geheimnisse gehen nie an den Browser.
 - **Angemeldet bleiben:** Mit dem Haken hält die Sitzung 30 Tage, auch über einen Neustart des Browsers. Ohne
-  ihn endet sie mit dem Browser oder nach zwei Stunden ohne Aktivität.
+  ihn endet sie mit dem Browser oder nach zwei Stunden ohne Aktivität. Updates und Neustarts des Containers
+  beenden keine Sitzung.
 - **Passkeys:** Anmelden mit Fingerabdruck, Gesicht oder Geräte-PIN statt Passwort, einzurichten im
   Benutzermenü unter **Passkeys**. Passkeys brauchen HTTPS, also einen Reverse Proxy mit TLS vor Port 8053,
   und dessen Adresse in `PK95_UI_URL`. Ohne sie zeigt die Anmeldung keinen Passkey-Knopf. Anlegen und Löschen

@@ -28,7 +28,9 @@ than 32 chars never match). The login routes and the web UI are off: `/api/login
 request came over TLS or with `X-Forwarded-Proto: https`). With `remember` („Angemeldet bleiben“) the session
 lasts 30 days, cookie with `Max-Age` and the same expiry on the server. Without it the cookie has no `Max-Age`
 (it ends with the browser) and the server ends the session after 2 hours without a request (sliding, like
-Core's `SESSION_LIFETIME` of 120 minutes). On first start the account `admin` gets a random password,
+Core's `SESSION_LIFETIME` of 120 minutes). Sessions are stored in the database `pk95dns.db` in the data
+volume (mode 0600) as the SHA-256 of the cookie, never the cookie itself, so they survive a restart of the
+container (the nightly auto-update); expired ones are deleted hourly. On first start the account `admin` gets a random password,
 written to `<data dir>/initial-admin-password` (0600) and logged once. The file is removed after
 the first password change.
 

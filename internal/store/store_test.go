@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"sync"
@@ -788,6 +789,46 @@ func TestEscapeLike(t *testing.T) {
 	for in, want := range tests {
 		if got := escapeLike(in); got != want {
 			t.Errorf("escapeLike(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The database holds the password hash, passkeys and remembered sessions: owner only.
+func TestDatabaseFileMode(t *testing.T) {
+	dir := t.TempDir()
+
+	fresh := filepath.Join(dir, "fresh.db")
+	st, err := Open(fresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	if fi, err := os.Stat(fresh); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("new database: %v %v, want 0600", fi.Mode().Perm(), err)
+	}
+
+	// Databases of older versions were created 0644: narrowed on open.
+	old := filepath.Join(dir, "old.db")
+	st, err = Open(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	if err := os.Chmod(old, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Open(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for _, p := range []string{old, old + "-wal", old + "-shm"} {
+		fi, err := os.Stat(p)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || fi.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v %v, want 0600", filepath.Base(p), fi.Mode().Perm(), err)
 		}
 	}
 }

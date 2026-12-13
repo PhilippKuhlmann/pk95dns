@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -270,8 +271,16 @@ func migrateV2(tx *sql.Tx) error {
 	return err
 }
 
+// dbFileMode is the mode of the database file. It holds the password hash, the passkeys and the
+// sessions ("Angemeldet bleiben" survives restarts), so only the owner may read it. SQLite gives
+// the -wal and -shm files the mode of the database file.
+const dbFileMode = 0o600
+
 // Open opens (creates) the database and runs the migrations.
 func Open(path string) (*Store, error) {
+	if err := restrictFile(path); err != nil {
+		return nil, fmt.Errorf("Datenbank kann nicht geöffnet werden: %w", err)
+	}
 	db, err := sql.Open("sqlite", path+"?"+dsnOptions)
 	if err != nil {
 		return nil, fmt.Errorf("Datenbank kann nicht geöffnet werden: %w", err)
@@ -288,6 +297,24 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("Datenbank-Migration fehlgeschlagen: %w", err)
 	}
 	return s, nil
+}
+
+// restrictFile creates the database file with dbFileMode, or narrows the mode of an existing one
+// (databases of older versions were created 0644).
+func restrictFile(path string) error {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, dbFileMode)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		if err := os.Chmod(p, dbFileMode); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // migrate applies all migrations newer than PRAGMA user_version in ONE transaction together
