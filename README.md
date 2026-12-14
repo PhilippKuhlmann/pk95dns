@@ -115,7 +115,7 @@ hell und dunkel, vom Handy bis zum Desktop. Dazu kommen die Anmeldung (mit Passw
 ```yaml
 services:
   dns:
-    image: ghcr.io/philippkuhlmann/pk95-dns:1.6.0
+    image: ghcr.io/philippkuhlmann/pk95-dns:1.6.1
     container_name: pk95-dns
     restart: unless-stopped
     network_mode: host            # Port 53 und 8053 des Hosts, echte Client-Adressen
