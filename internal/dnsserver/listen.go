@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+
+	"pk95dns/internal/netguard"
 )
 
 // shutdownTimeout bounds the wait for open TCP connections on shutdown.
@@ -69,11 +71,11 @@ func (s *Server) notify(ok bool, msg string) {
 // serve binds both sockets, calls started once both serve, and blocks until ctx is done
 // (nil) or a listener fails (the error).
 func (s *Server) serve(ctx context.Context, addr string, started func()) error {
-	pc, err := net.ListenPacket("udp", addr)
+	pc, err := netguard.ListenPacket("udp", addr)
 	if err != nil {
 		return err
 	}
-	ln, err := net.Listen("tcp", addr)
+	ln, err := netguard.Listen("tcp", addr)
 	if err != nil {
 		_ = pc.Close()
 		return err

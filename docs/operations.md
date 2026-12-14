@@ -49,6 +49,28 @@ docker compose start dns
 
 Der Name des Volumes richtet sich nach dem Projektordner, `docker volume ls` zeigt ihn.
 
+## Demo
+
+`PK95_DEMO=1` startet PK95 DNS mit den Beispieldaten der Muster GmbH (wie die Demo von PK95 Core), Anmeldung
+`demo` / `pk95-demo-2026`:
+
+```sh
+docker run --rm -p 8053:8053 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-dns:1.7.0
+PK95_DEMO=1 PK95DNS_LISTEN=127.0.0.1:18053 go run .   # lokal, ohne root
+```
+
+- **Nichts Echtes:** kein DNS-Listener (auch `PK95DNS_DNS_LISTEN` bleibt ungenutzt), keine Upstream-Anfragen,
+  keine Listen- oder Länder-Downloads, keine Ereignisse an Core. Alle Verbindungen von PK95 DNS laufen über
+  `internal/netguard`; in der Demo ist dieses Tor zu. Abfragen erzeugt die Demo selbst, nach der Tageskurve
+  der Beispieldaten, und schickt sie durch den echten Filter: Änderungen an Listen, Regeln, Diensten, Clients
+  und Einstellungen wirken sofort im Log und in der Statistik.
+- **Frisch bei jedem Start:** Die Daten entstehen in einem neuen temporären Ordner (`$TMPDIR/pk95dns-demo-*`),
+  der beim Beenden gelöscht wird. `PK95DNS_DATA_DIR` und das Volume bleiben unberührt. Ein Neustart setzt alle
+  Änderungen zurück.
+- **Gesperrt** (`403 „In der Demo nicht möglich.“`): Passwort ändern und Passkeys, siehe
+  [`api.md`](api.md#demo-mode).
+- Unter PK95 Core (`PK95_CORE_MODE=1`) wird `PK95_DEMO` ignoriert; das Log sagt es einmal beim Start.
+
 ## Entwicklung
 
 ```sh
@@ -78,7 +100,9 @@ Das Startpasswort steht dann in `./data/initial-admin-password`. Core-Modus zum 
 | `internal/querylog`, `internal/stats` | Abfrageprotokoll und Statistik |
 | `internal/store` | SQLite |
 | `internal/api` | HTTP-API, Anmeldung, Core-Modus |
-| `internal/app` | Zusammenbau, Ereignisse an Core |
+| `internal/app` | Zusammenbau, Ereignisse an Core, Demo-Modus |
+| `internal/demo` | Beispieldaten und Abfragen der Demo, Ersatz für alles, was nach außen ginge |
+| `internal/netguard` | das eine Tor für alle Verbindungen, Listener und Namensauflösungen (in der Demo zu) |
 | `web/` | eigene Oberfläche ohne externe Abhängigkeiten |
 
 Das Image baut GitHub Actions (`.github/workflows/image.yml`) für `linux/amd64` und `linux/arm64`; ein Tag

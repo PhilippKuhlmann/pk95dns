@@ -41,7 +41,12 @@ internal/stats          in-memory hourly aggregation, flush to the store, summar
 internal/dnsserver      UDP/TCP listeners and the query pipeline, client matching, rate limit, /api/check
 internal/lists          list download/update manager (ETag, size limit, last good copy, no https→http redirect), catalog
 internal/api            HTTP API (docs/api.md), auth (sessions, login limiter), Core mode, web embed
-internal/app            wiring: builds everything from the store, reloads on changes, events to Core
+internal/app            wiring: builds everything from the store, reloads on changes, events to Core,
+                        demo mode (PK95_DEMO=1: sample store in a temp dir, no DNS listener)
+internal/demo           demo sample data (PK95 Core's DnsDemo), generated traffic, stand-ins for list
+                        downloads, upstream test and health, GeoIP and reverse DNS
+internal/netguard       the one gate for every dial, listen and lookup; closed in demo mode (a test
+                        fails on network code that goes around it)
 web/                    standalone SPA (vanilla JS, embedded): index.html, app.js, style.css
 ```
 

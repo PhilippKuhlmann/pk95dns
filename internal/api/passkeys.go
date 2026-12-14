@@ -445,7 +445,9 @@ func protocolReason(err error) string {
 // token (403).
 func (a *API) account(h func(http.ResponseWriter, *http.Request, session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !a.passkeysOn(w) {
+		// In the demo the list answers (empty) whether or not PK95_UI_URL is set; the
+		// other paths are locked (lockSession).
+		if !a.d.Demo && !a.passkeysOn(w) {
 			return
 		}
 		s, ok := a.sessionFromCookie(r)
@@ -474,6 +476,10 @@ func (a *API) confirmed(w http.ResponseWriter, s session) bool {
 
 // handlePasskeyList: GET /account/passkeys.
 func (a *API) handlePasskeyList(w http.ResponseWriter, r *http.Request, s session) {
+	if a.d.Demo {
+		writeJSON(w, http.StatusOK, []passkeyJSON{}) // no passkeys in the demo
+		return
+	}
 	list, err := a.d.Store.Passkeys(s.user.ID)
 	if err != nil {
 		internalError(w, r, err)

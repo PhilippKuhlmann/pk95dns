@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+
+	"pk95dns/internal/netguard"
 )
 
 const (
@@ -47,7 +49,7 @@ func newResolver(bootstrap []string, timeout time.Duration) (*resolver, error) {
 		timeout: timeout,
 		cache:   map[string]resolved{},
 		lookupSystem: func(ctx context.Context, host string) ([]netip.Addr, error) {
-			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+			return netguard.LookupNetIP(ctx, "ip", host)
 		},
 		now: time.Now,
 	}
@@ -241,11 +243,10 @@ func (r *resolver) dial(ctx context.Context, host, port string) (net.Conn, error
 	if err != nil {
 		return nil, err
 	}
-	var d net.Dialer
 	var lastErr error
 	for i, a := range addrs {
 		actx, cancel := shareContext(ctx, len(addrs)-i)
-		conn, err := d.DialContext(actx, "tcp", net.JoinHostPort(a.String(), port))
+		conn, err := netguard.DialContext(actx, "tcp", net.JoinHostPort(a.String(), port))
 		cancel()
 		if err == nil {
 			return conn, nil

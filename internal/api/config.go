@@ -495,6 +495,9 @@ func (a *API) handleUpstreamsTest(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), testAllTimeout)
 	defer cancel()
 	test := testUpstream
+	if a.d.TestUpstream != nil {
+		test = a.d.TestUpstream // demo: nothing is sent
+	}
 	results := make([]upstreamResult, len(b.Upstreams))
 	var mu sync.Mutex
 	var wg sync.WaitGroup

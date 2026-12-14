@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/quic-go/quic-go"
+
+	"pk95dns/internal/netguard"
 )
 
 // quicIdleTimeout closes an unused QUIC connection (DoQ, DoH3); the next query dials a
@@ -66,7 +68,7 @@ func dialQUICAddr(ctx context.Context, a netip.Addr, port int, tlsCfg *tls.Confi
 	if a.Is4() {
 		network = "udp4"
 	}
-	udp, err := net.ListenUDP(network, nil)
+	udp, err := netguard.ListenUDP(network, netip.AddrPortFrom(a, uint16(port)))
 	if err != nil {
 		return nil, err
 	}

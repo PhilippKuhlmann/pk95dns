@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"pk95dns/internal/netguard"
 )
 
 // Like PK95 Proxy: DB-IP publishes monthly; a database older than a month is replaced, and
@@ -111,7 +113,7 @@ func (u *Updater) Update(ctx context.Context) error {
 func (u *Updater) fetch(ctx context.Context, url string) error {
 	client := u.HTTP
 	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Minute}
+		client = netguard.HTTPClient(5 * time.Minute)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

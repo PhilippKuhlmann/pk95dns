@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"pk95dns/internal/netguard"
 )
 
 // Event delivery limits (app protocol section 4: buffer, give up after one hour).
@@ -63,7 +65,7 @@ func newEventSender(coreURL, token string) *eventSender {
 	return &eventSender{
 		url:    strings.TrimRight(coreURL, "/") + "/api/v1/events",
 		token:  token,
-		client: &http.Client{Timeout: eventTimeout},
+		client: netguard.HTTPClient(eventTimeout),
 		now:    time.Now,
 		retry:  eventRetryEvery,
 		wake:   make(chan struct{}, 1),

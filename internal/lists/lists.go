@@ -20,6 +20,7 @@ import (
 
 	"pk95dns/internal/config"
 	"pk95dns/internal/filter"
+	"pk95dns/internal/netguard"
 	"pk95dns/internal/store"
 )
 
@@ -54,6 +55,9 @@ type Options struct {
 	OnResult func(l store.List, err string)
 	// UserAgent of the downloads; "" = "PK95-DNS".
 	UserAgent string
+	// Fetch replaces the download (demo mode: the lists come from the sample data and
+	// nothing is fetched). It returns the content of l and the rule count to store.
+	Fetch func(ctx context.Context, l store.List) (data []byte, rules int, err error)
 }
 
 // States of a list in Manager.pending.
@@ -70,6 +74,7 @@ type Manager struct {
 	client   *http.Client
 	onResult func(l store.List, err string)
 	agent    string
+	fetchFn  func(ctx context.Context, l store.List) ([]byte, int, error)
 
 	ctx    context.Context // cancelled when Run ends
 	cancel context.CancelFunc
@@ -113,9 +118,14 @@ func isHTTPS(rawURL string) bool {
 
 // NewManager creates a manager for the lists in st, the files in dataDir/lists and eng.
 func NewManager(st *store.Store, eng *filter.Engine, dataDir string, opt Options) *Manager {
-	client := &http.Client{Timeout: downloadTimeout}
+	client := netguard.HTTPClient(downloadTimeout)
 	if opt.HTTP != nil {
 		c := *opt.HTTP
+		base := c.Transport
+		if base == nil {
+			base = http.DefaultTransport
+		}
+		c.Transport = netguard.Transport(base)
 		client = &c
 	}
 	if client.CheckRedirect == nil {
@@ -133,6 +143,7 @@ func NewManager(st *store.Store, eng *filter.Engine, dataDir string, opt Options
 		client:   client,
 		onResult: opt.OnResult,
 		agent:    agent,
+		fetchFn:  opt.Fetch,
 		ctx:      ctx,
 		cancel:   cancel,
 		pending:  map[int64]int{},
@@ -461,6 +472,17 @@ func (m *Manager) fetch(l store.List) (changed bool, out store.List, msg string)
 
 	ctx, cancel := context.WithTimeout(m.ctx, downloadTimeout)
 	defer cancel()
+	if m.fetchFn != nil {
+		data, rules, err := m.fetchFn(ctx, l)
+		if err != nil {
+			return false, l, err.Error()
+		}
+		if err := writeFile(path, data); err != nil {
+			return false, l, "Liste kann nicht gespeichert werden: " + err.Error()
+		}
+		l.RuleCount, l.UpdatedAt, l.LastError, l.ETag, l.LastModified = rules, m.now().UnixMilli(), "", "", ""
+		return true, l, ""
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, l.URL, nil)
 	if err != nil {
 		return false, l, "Ungültige Adresse: " + err.Error()

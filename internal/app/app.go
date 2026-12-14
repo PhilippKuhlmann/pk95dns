@@ -19,6 +19,7 @@ import (
 	"pk95dns/internal/api"
 	"pk95dns/internal/cache"
 	"pk95dns/internal/config"
+	"pk95dns/internal/demo"
 	"pk95dns/internal/dnsserver"
 	"pk95dns/internal/filter"
 	"pk95dns/internal/geo"
@@ -44,6 +45,9 @@ type Config struct {
 	// NoGeoDownload: do not download the country database (PK95DNS_GEOIP=off; tests).
 	// An existing file is not loaded either; countries then stay unavailable.
 	NoGeoDownload bool
+	// Demo mode (PK95_DEMO=1, demo.go): sample data in a temporary directory, no DNS
+	// listener, nothing outgoing. Ignored in Core mode.
+	Demo bool
 }
 
 // Timing of the background loops.
@@ -65,6 +69,13 @@ var defaultLists = []store.List{
 // Run starts everything and blocks until ctx is done, then shuts down gracefully
 // (HTTP shutdown, DNS listeners closed, query log and statistics flushed).
 func Run(ctx context.Context, cfg Config) error {
+	if cfg.Demo && cfg.CoreMode {
+		slog.Warn("PK95_DEMO wird ignoriert: PK95 DNS läuft unter PK95 Core (PK95_CORE_MODE=1).")
+		cfg.Demo = false
+	}
+	if cfg.Demo {
+		return runDemo(ctx, cfg)
+	}
 	a, err := newApp(cfg)
 	if err != nil {
 		return err
@@ -90,6 +101,7 @@ type app struct {
 	geoUpd  *geo.Updater // keeps <data>/geoip/dbip-country-lite.mmdb current
 	dns     *dnsserver.Server
 	events  *eventSender // nil in standalone mode
+	demo    *demo.Demo   // demo mode only (demo.go)
 	started time.Time
 
 	mu       sync.Mutex     // serializes runtime changes
@@ -129,21 +141,39 @@ func newApp(cfg Config) (*app, error) {
 		now:         time.Now,
 		failedLists: map[int64]bool{},
 	}
+	if cfg.Demo {
+		a.demo = demo.New(a.started)
+		a.started = a.demo.StartedAt()
+		a.newRouter = validateOnly
+	}
 	if err := a.init(); err != nil {
 		st.Close()
 		return nil, err
+	}
+	if a.demo != nil {
+		if err := a.demo.Backfill(a.demoEnv(), a.st, a.stats); err != nil {
+			st.Close()
+			return nil, fmt.Errorf("Demo-Abfragen können nicht angelegt werden: %w", err)
+		}
 	}
 	return a, nil
 }
 
 func (a *app) init() error {
 	cfg := a.cfg
-	if err := firstStart(a.st); err != nil {
+	if a.demo != nil {
+		// the sample data instead of the first start; the login is demo / pk95-demo-2026
+		if err := a.demo.Seed(a.st, stats.New(a.st), cfg.DataDir); err != nil {
+			return err
+		}
+	} else if err := firstStart(a.st); err != nil {
 		return err
 	}
-	if cfg.CoreMode {
+	switch {
+	case cfg.CoreMode:
 		a.events = newEventSender(cfg.CoreURL, cfg.CoreToken)
-	} else {
+	case a.demo != nil:
+	default:
 		pw, err := api.EnsureAdmin(a.st, cfg.DataDir)
 		if err != nil {
 			return fmt.Errorf("Admin-Konto kann nicht angelegt werden: %w", err)
@@ -176,10 +206,14 @@ func (a *app) init() error {
 	custom, _ := filter.Compile([]filter.Source{{ID: 0, Data: []byte(text)}})
 	a.eng.SetCustom(custom)
 
-	a.lists = lists.NewManager(a.st, a.eng, cfg.DataDir, lists.Options{
+	listOpt := lists.Options{
 		UserAgent: "PK95-DNS/" + cfg.Version,
 		OnResult:  a.onListResult,
-	})
+	}
+	if a.demo != nil {
+		listOpt.Fetch = a.demo.FetchList // nothing is downloaded
+	}
+	a.lists = lists.NewManager(a.st, a.eng, cfg.DataDir, listOpt)
 	if err := a.lists.Rebuild(); err != nil {
 		return err
 	}
@@ -201,6 +235,10 @@ func (a *app) init() error {
 		Geo:      a.geo,
 		OnListen: a.onListen,
 	})
+	if a.demo != nil {
+		a.geo.LoadStatic(a.demo.GeoDate(), a.demo.GeoCountries())
+		a.dns.PresetHostnames(a.demo.Hostnames())
+	}
 
 	rcfg := routerConfig(s)
 	router, err := a.newRouter(rcfg)
@@ -354,6 +392,9 @@ func (a *app) reload() error {
 
 // upstreamHealth returns the health of the main upstreams.
 func (a *app) upstreamHealth() []upstream.Health {
+	if a.demo != nil {
+		return a.demo.Health(a.currentSettings())
+	}
 	if r := a.router.Load(); r != nil {
 		return r.Health()
 	}
@@ -362,7 +403,7 @@ func (a *app) upstreamHealth() []upstream.Health {
 
 // handler builds the HTTP API.
 func (a *app) handler() http.Handler {
-	return api.New(api.Deps{
+	d := api.Deps{
 		Store:          a.st,
 		Lists:          a.lists,
 		Filter:         a.eng,
@@ -381,7 +422,14 @@ func (a *app) handler() http.Handler {
 		UIURL:          a.cfg.UIURL,
 		DataDir:        a.cfg.DataDir,
 		StartedAt:      a.started,
-	})
+	}
+	if a.demo != nil {
+		d.Demo = true
+		d.DNSStatus = a.demo.DNSStatus
+		d.CacheStats = a.demo.CacheStats
+		d.TestUpstream = a.demo.TestUpstream
+	}
+	return api.New(d)
 }
 
 // run serves until ctx is done, then shuts everything down and closes the store.
@@ -414,14 +462,21 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 		}()
 	}
 	start := func(f func()) { startOn(&wg, f) }
-	startOn(&dnsWG, func() { a.dns.ListenAndServe(ctx, a.cfg.DNSListen) })
+	if a.demo == nil {
+		startOn(&dnsWG, func() { a.dns.ListenAndServe(ctx, a.cfg.DNSListen) })
+	} else {
+		// no DNS listener: the sample network asks instead (demo.go)
+		startOn(&dnsWG, func() { a.demo.Run(ctx, a.demoEnv(), a.demoSink()) })
+	}
 	startOn(&flushWG, func() { a.qlog.Run(flushCtx, a.currentSettings) })
 	startOn(&flushWG, func() { a.stats.Run(flushCtx, a.currentSettings) })
 	start(func() { a.lists.Run(ctx, a.currentSettings) })
-	if !a.cfg.NoGeoDownload {
+	if !a.cfg.NoGeoDownload && a.demo == nil {
 		start(func() { a.geoUpd.Run(ctx) })
 	}
-	start(func() { a.dns.RunBlockedGeo(ctx) })
+	if a.demo == nil {
+		start(func() { a.dns.RunBlockedGeo(ctx) })
+	}
 	start(func() { a.loop(ctx, pauseCheckEvery, a.checkPause) })
 	start(func() { a.loop(ctx, monitorEvery, a.checkUpstreams) })
 	start(func() { a.loop(ctx, sessionPruneEvery, a.pruneSessions) })
@@ -435,12 +490,15 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 		close(httpErr)
 	}()
 
-	mode := "standalone"
-	if a.cfg.CoreMode {
+	mode, dnsAddr := "standalone", a.cfg.DNSListen
+	switch {
+	case a.cfg.CoreMode:
 		mode = "core"
+	case a.demo != nil:
+		mode, dnsAddr = "demo", "aus"
 	}
 	slog.Info("PK95 DNS gestartet", "version", a.cfg.Version, "http", ln.Addr().String(),
-		"dns", a.cfg.DNSListen, "mode", mode, "data", a.cfg.DataDir)
+		"dns", dnsAddr, "mode", mode, "data", a.cfg.DataDir)
 
 	var runErr error
 	select {

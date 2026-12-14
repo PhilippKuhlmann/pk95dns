@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"pk95dns/internal/cache"
 	"pk95dns/internal/config"
 	"pk95dns/internal/dnsserver"
 	"pk95dns/internal/filter"
@@ -68,7 +69,10 @@ func (a *API) handleStatus(w http.ResponseWriter, r *http.Request) {
 	if a.d.StartedAt.IsZero() {
 		st.StartedAt = 0
 	}
-	if a.d.DNS != nil {
+	switch {
+	case a.d.DNSStatus != nil:
+		st.DNS = a.d.DNSStatus()
+	case a.d.DNS != nil:
 		st.DNS = a.d.DNS.Status()
 	}
 	ls, err := a.d.Store.Lists()
@@ -96,8 +100,13 @@ func (a *API) handleStatus(w http.ResponseWriter, r *http.Request) {
 	st.Rules.Zones, st.Rules.Records, st.Rules.Rewrites = ix.ZoneCount(), ix.RecordCount(), ix.RewriteCount()
 	st.Rules.Services = len(s.BlockedServices)
 	st.Cache.Enabled = s.CacheEnabled
-	if a.d.Cache != nil {
-		cs := a.d.Cache.Stats()
+	if a.d.Cache != nil || a.d.CacheStats != nil {
+		var cs cache.Stats
+		if a.d.CacheStats != nil {
+			cs = a.d.CacheStats()
+		} else {
+			cs = a.d.Cache.Stats()
+		}
 		st.Cache.Entries, st.Cache.Hits, st.Cache.Misses = cs.Entries, cs.Hits, cs.Misses
 	}
 	if a.d.Upstreams != nil {

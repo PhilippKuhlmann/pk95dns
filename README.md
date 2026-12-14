@@ -56,6 +56,20 @@ Teil von PK95 – läuft eigenständig oder unter [PK95 Core](https://github.com
 
 *Länder: wohin die Anfragen gehen, durchgelassen oder geblockt, mit Ländersperre.*
 
+## Demo
+
+Ausprobieren ohne Installation, mit den Beispieldaten der Muster GmbH aus der Demo von PK95 Core:
+
+```sh
+docker run --rm -p 8053:8053 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-dns:1.7.0
+```
+
+Dann `http://localhost:8053` öffnen und als `demo` mit dem Passwort `pk95-demo-2026` anmelden. Die Demo belegt
+keinen DNS-Port (Host-Netz ist nicht nötig) und baut keine Verbindung nach außen auf: Abfragen, Statistik,
+Listen-Updates, Upstream-Test und Länder kommen aus den Beispieldaten und bewegen sich wie echte. Ändern ist
+erlaubt, nur Passwort und Passkeys sind gesperrt. Die Daten liegen in einem temporären Ordner, nie im Volume;
+**ein Neustart setzt alles zurück**. Unter PK95 Core wird `PK95_DEMO` ignoriert.
+
 ## Installation über PK95 Core (empfohlen)
 
 1. PK95 Core installieren: ein Befehl auf dem Proxmox-Host, siehe
@@ -83,7 +97,8 @@ Statistik wären wertlos.
 Eigenständig hat PK95 DNS eine eigene Weboberfläche im Design von PK95 Core: dieselben neun Seiten wie unter
 Core (Übersicht, Abfragen, Blocklisten, Eigene Regeln, DNS-Einträge, Dienste, Länder, Clients, Einstellungen),
 hell und dunkel, vom Handy bis zum Desktop. Dazu kommen die Anmeldung (mit Passwort oder Passkey), unter
-**Einstellungen → Konto** die Passwortänderung und im Benutzermenü die Seite **Passkeys**.
+**Einstellungen → Konto** die Passwortänderung und im Benutzermenü die Seite **Passkeys**. Die Bilder stammen
+aus der [Demo](#demo), daher der Demo-Hinweis über jeder Seite.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/standalone-overview-dark.png">
@@ -102,12 +117,12 @@ hell und dunkel, vom Handy bis zum Desktop. Dazu kommen die Anmeldung (mit Passw
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/standalone-login-dark.png">
-  <img alt="PK95 DNS: eigenständige Anmeldung mit „Angemeldet bleiben“ und „Mit Passkey anmelden“" src="docs/screenshots/standalone-login-light.png">
+  <img alt="PK95 DNS: eigenständige Anmeldung mit „Angemeldet bleiben“ und der Demo-Anmeldung" src="docs/screenshots/standalone-login-light.png">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/standalone-account-dark.png">
-  <img alt="PK95 DNS: eigenständige Seite Passkeys mit zwei Passkeys und dem Feld für einen neuen" src="docs/screenshots/standalone-account-light.png">
+  <img alt="PK95 DNS: eigenständige Seite Passkeys; in der Demo lassen sich keine anlegen" src="docs/screenshots/standalone-account-light.png">
 </picture>
 
 `compose.yaml`:
@@ -115,7 +130,7 @@ hell und dunkel, vom Handy bis zum Desktop. Dazu kommen die Anmeldung (mit Passw
 ```yaml
 services:
   dns:
-    image: ghcr.io/philippkuhlmann/pk95-dns:1.6.1
+    image: ghcr.io/philippkuhlmann/pk95-dns:1.7.0
     container_name: pk95-dns
     restart: unless-stopped
     network_mode: host            # Port 53 und 8053 des Hosts, echte Client-Adressen
@@ -171,6 +186,7 @@ verschwindet danach. Anschließend die IP des Servers im Router als DNS-Server e
 | `TZ` | – | Zeitzone für das Log und die Tagesbalken der 30-Tage-Statistik |
 | `PK95DNS_GEOIP` | – | `off`: keine Länder-Datenbank laden (keine Länderstatistik, keine Ländersperre) |
 | `PK95_UI_URL` | – | HTTPS-Adresse der Oberfläche hinter dem Reverse Proxy, etwa `https://dns.example.com`; schaltet Passkeys ein (zum Testen geht auch `http://localhost:<port>`) |
+| `PK95_DEMO` | – | `1` (auch `true`, `yes`, `on`): [Demo](#demo) mit Beispieldaten, ohne DNS-Port, ohne Verbindungen nach außen, ohne Daten im Datenordner; unter Core ignoriert |
 
 Alles Weitere stellt man in der Oberfläche ein. Nachschlagen:
 

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+
+	"pk95dns/internal/netguard"
 )
 
 // defaultTimeout is used when Options.Timeout is 0.
@@ -93,8 +95,7 @@ func withoutOPT(rrs []dns.RR) []dns.RR {
 
 // exchangeNet dials network/addr and exchanges m on a fresh connection.
 func exchangeNet(ctx context.Context, network, addr string, m *dns.Msg) (*dns.Msg, error) {
-	var d net.Dialer
-	raw, err := d.DialContext(ctx, network, addr)
+	raw, err := netguard.DialContext(ctx, network, addr)
 	if err != nil {
 		return nil, err
 	}

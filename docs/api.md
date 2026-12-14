@@ -93,6 +93,26 @@ Adding and removing need a password confirmed in the last 15 minutes (`423 {"err
 dein Passwort."}`): a password login counts, a passkey login does not; `POST /account/confirm` sets it. The
 password stays valid next to the passkeys.
 
+## Demo mode
+
+With `PK95_DEMO=1` (standalone only; ignored in Core mode) the API serves the sample data of PK95 Core's
+demo from a fresh temporary store. Every route works as described here, against that store, with these
+differences:
+
+| Route | In the demo |
+|---|---|
+| `POST /api/password` | `403 {"error": "In der Demo nicht möglich."}` |
+| `GET /account/passkeys` | `200 []` (also without `PK95_UI_URL`) |
+| `GET /account/passkeys/options`, `POST /account/passkeys`, `DELETE /account/passkeys/{id}`, `POST /account/confirm` | `403` as above |
+| `GET /login/passkey/options`, `POST /login/passkey` | `403` as above (the login page shows no passkey button) |
+| `POST /api/lists/refresh`, `POST /api/lists/{id}/refresh` | `202` as usual; the update downloads nothing, it sets a slightly changed rule count and `updated_at` |
+| `POST /api/upstreams/test` | `200` as usual: invalid addresses fail as usual, valid ones answer `ok: true` after 7–24 ms; nothing is sent |
+| `GET /api/status` | `dns` is the listener of the sample server (`0.0.0.0:53`, no port is bound); `cache` and `upstreams` come from the sample numbers plus the demo's traffic |
+| `GET /api/geo` | `available: true`, `db_date` the first of the month; countries come from the sample data, not from a DB-IP file |
+
+The login is `demo` / `pk95-demo-2026`; there is no `initial-admin-password`. The login lockout applies as
+usual. Pages show the demo banner and the login page the demo login (PK95 UI kit, `PK95:DEMO` blocks).
+
 ## Core protocol routes
 
 - `GET /core/health` → `200 {"ok":true,"version"}` when the database answers (also when port 53
@@ -530,4 +550,5 @@ it (no option to skip). Unknown schemes: „Unbekanntes Protokoll: … (erlaubt:
 - `POST /api/upstreams/test` `{"upstreams": ["…"], "bootstrap": ["…"]}` (1–20 addresses, all forms incl. `h3://`
   and `quic://`; `encrypted_only` does not apply to the test) →
   `200 {"results": [{"upstream","ok","ms","error"}]}`. Asks each upstream for `example.org A` in parallel, 4 s per
-  upstream, answers within 6 s. Invalid addresses come back with `ok: false` and an error, not as 422.
+  upstream, answers within 6 s. Invalid addresses come back with `ok: false` and an error, not as 422. In demo
+  mode nothing is sent (see [Demo mode](#demo-mode)).
