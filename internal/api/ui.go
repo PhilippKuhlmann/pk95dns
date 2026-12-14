@@ -38,6 +38,8 @@ const (
 	msgCSRF       = "Ungültiges oder fehlendes CSRF-Token. Bitte lade die Seite neu."
 	msgLoginStale = "Die Anmeldeseite war nicht mehr gültig. Bitte melde dich erneut an."
 	loginTagline  = "Benutzer admin. Beim ersten Start steht das Passwort in der Datei initial-admin-password im Datenordner."
+	demoTagline   = "Eine Demo mit den Beispieldaten der Muster GmbH. Ein Neustart setzt alles zurück."
+	demoUser      = "demo" // the login of the demo (internal/demo.User)
 	appID         = "dns"
 	appName       = "DNS"
 )
@@ -89,11 +91,13 @@ type pageData struct {
 	Key, Title, AppID, AppName, Version string
 	User, Initials, CSRF                string
 	Nav                                 []navItem
+	Demo                                bool // the demo banner (PK95:DEMO in layout.html)
 }
 
 type loginData struct {
 	AppID, AppName, Version, CSRF, Username, Error, Tagline string
 	Remember                                                bool
+	Demo                                                    bool // the demo login (PK95:DEMO in login.html)
 }
 
 // uiTemplates are the parsed page templates: one per menu key, plus the login page.
@@ -275,6 +279,7 @@ func (a *API) handlePage(w http.ResponseWriter, r *http.Request) {
 	d := pageData{
 		Key: key, AppID: appID, AppName: appName, Version: a.d.Version, Title: "Passkeys",
 		User: s.user.Username, Initials: initials(s.user.Username), CSRF: deriveToken(s.token, "csrf"),
+		Demo: a.d.Demo,
 	}
 	for _, item := range ManifestFor(a.d.Version).Menu {
 		cls := "shrink-0 transition-colors w-5 h-5 text-gray-400 group-hover:text-cerulean-600 dark:text-gray-500 dark:group-hover:text-cerulean-500"
@@ -403,12 +408,19 @@ func (a *API) renderLogin(w http.ResponseWriter, r *http.Request, status int, us
 		internalError(w, r, err)
 		return
 	}
+	tagline := loginTagline
 	if username == "" {
 		username = adminUser
 	}
+	if a.d.Demo {
+		tagline = demoTagline
+		if username == adminUser {
+			username = demoUser
+		}
+	}
 	a.renderHTML(w, r, status, a.ui.login, loginData{
 		AppID: appID, AppName: appName, Version: a.d.Version, CSRF: tok,
-		Username: username, Error: msg, Tagline: loginTagline, Remember: remember,
+		Username: username, Error: msg, Tagline: tagline, Remember: remember, Demo: a.d.Demo,
 	})
 }
 

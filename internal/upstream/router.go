@@ -331,7 +331,11 @@ func (r *Router) Health() []Health {
 }
 
 // Close closes all upstreams (idle connections). Resolve calls in flight may still finish.
+// A nil router (demo mode) has nothing to close.
 func (r *Router) Close() {
+	if r == nil {
+		return
+	}
 	for _, up := range r.all {
 		_ = up.Close()
 	}

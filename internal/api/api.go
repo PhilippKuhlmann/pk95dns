@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -57,6 +58,15 @@ type Deps struct {
 	Reload func() error
 	// Upstreams returns the health of the main upstreams (GET /api/status). Optional.
 	Upstreams func() []upstream.Health
+
+	// Demo mode (PK95_DEMO=1, never together with CoreMode): the routes wrapped in lock answer
+	// 403, the pages show the demo banner and the login page the demo login.
+	Demo bool
+	// Stand-ins of the demo (nil: the real ones): the listener status, the cache numbers and
+	// the upstream test (default upstream.Test).
+	DNSStatus    func() dnsserver.ListenStatus
+	CacheStats   func() cache.Stats
+	TestUpstream func(ctx context.Context, addr string, bootstrap []string, timeout time.Duration) (time.Duration, error)
 
 	Version   string
 	CoreMode  bool
@@ -141,7 +151,7 @@ func (a *API) routes() {
 	m.HandleFunc("POST /api/login", a.handleLogin)
 	m.HandleFunc("POST /api/logout", a.handleLogout)
 	m.HandleFunc("GET /api/me", a.handleMe)
-	m.HandleFunc("POST /api/password", a.handlePassword)
+	m.HandleFunc("POST /api/password", a.lock(a.handlePassword))
 
 	// Core protocol.
 	m.HandleFunc("GET /core/health", a.handleHealth)
@@ -217,17 +227,41 @@ func (a *API) routes() {
 		m.HandleFunc("POST /login", a.handleLoginForm)
 		m.HandleFunc("POST /logout", a.handleLogoutForm)
 		// Passkeys (GET /account itself is a page of handleWeb).
-		m.HandleFunc("GET /login/passkey/options", a.handlePasskeyLoginOptions)
-		m.HandleFunc("POST /login/passkey", a.handlePasskeyLogin)
+		m.HandleFunc("GET /login/passkey/options", a.lock(a.handlePasskeyLoginOptions))
+		m.HandleFunc("POST /login/passkey", a.lock(a.handlePasskeyLogin))
 		m.HandleFunc("GET /account/passkeys", a.account(a.handlePasskeyList))
-		m.HandleFunc("GET /account/passkeys/options", a.account(a.handlePasskeyCreateOptions))
-		m.HandleFunc("POST /account/passkeys", a.account(a.handlePasskeyCreate))
-		m.HandleFunc("DELETE /account/passkeys/{id}", a.account(a.handlePasskeyDelete))
-		m.HandleFunc("POST /account/confirm", a.account(a.handleConfirm))
+		m.HandleFunc("GET /account/passkeys/options", a.account(a.lockSession(a.handlePasskeyCreateOptions)))
+		m.HandleFunc("POST /account/passkeys", a.account(a.lockSession(a.handlePasskeyCreate)))
+		m.HandleFunc("DELETE /account/passkeys/{id}", a.account(a.lockSession(a.handlePasskeyDelete)))
+		m.HandleFunc("POST /account/confirm", a.account(a.lockSession(a.handleConfirm)))
 		m.HandleFunc("GET /ui/", a.handleAsset)
 		m.HandleFunc("GET /static/", a.handleAsset)
 	}
 	m.HandleFunc("/", a.handleWeb)
+}
+
+// --- Demo mode ----------------------------------------------------------------
+
+// msgDemo is the answer of everything the demo does not allow (PK95 UI kit README → Demo mode).
+const msgDemo = "In der Demo nicht möglich."
+
+// lock answers 403 in demo mode instead of calling h: changing the password, the passkeys.
+// Nothing else is locked: every other change stays inside the demo's own data, and what
+// would reach outside (list downloads, the upstream test) is answered by the demo's
+// stand-ins (internal/demo).
+func (a *API) lock(h http.HandlerFunc) http.HandlerFunc {
+	if !a.d.Demo {
+		return h
+	}
+	return func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusForbidden, msgDemo) }
+}
+
+// lockSession is lock for the handlers behind account (session and CSRF token checked).
+func (a *API) lockSession(h func(http.ResponseWriter, *http.Request, session)) func(http.ResponseWriter, *http.Request, session) {
+	if !a.d.Demo {
+		return h
+	}
+	return func(w http.ResponseWriter, _ *http.Request, _ session) { writeError(w, http.StatusForbidden, msgDemo) }
 }
 
 // --- Middleware -------------------------------------------------------------

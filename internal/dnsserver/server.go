@@ -256,6 +256,30 @@ func (s *Server) log(st *state, req *dns.Msg, client netip.Addr, o *outcome, ans
 	}
 }
 
+// DisplayName is the name the query log shows for ip: the configured client name, else the
+// reverse-DNS name ("" when neither is known).
+func (s *Server) DisplayName(ip string) string {
+	st := s.state.Load()
+	if st == nil {
+		return ""
+	}
+	return s.displayName(st, parseClientIP(ip))
+}
+
+// PresetHostnames fills the reverse-DNS cache with fixed names (demo mode: the sample
+// network has no reverse DNS to ask). They never expire; without a router no other name is
+// looked up.
+func (s *Server) PresetHostnames(names map[string]string) {
+	s.hosts.mu.Lock()
+	defer s.hosts.mu.Unlock()
+	forever := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
+	for ip, name := range names {
+		if a := parseClientIP(ip); a.IsValid() {
+			s.hosts.entries[a] = hostEntry{name: name, expires: forever}
+		}
+	}
+}
+
 // displayName is the configured client name, else the cached reverse-DNS name.
 func (s *Server) displayName(st *state, a netip.Addr) string {
 	if p, ok := st.clients.match(a); ok && p.name != "" {

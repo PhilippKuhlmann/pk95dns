@@ -916,3 +916,61 @@ func (r *Recorder) Reset() error {
 	r.mu.Unlock()
 	return r.st.ClearStats()
 }
+
+// Seed is one finished hour written in one piece instead of query by query (demo mode: the
+// sample statistics of the past 30 days). Maps are key → count; Upstreams count queries
+// and sum up their milliseconds, CountryClients lists the client IPs per country.
+type Seed struct {
+	Totals               store.HourStats
+	Domains              map[string]int64 // every queried name
+	Allowed              map[string]int64 // names that were not blocked
+	Blocked              map[string]int64 // names blocked by lists, rules, services or country
+	Clients              map[string]int64
+	ClientsBlocked       map[string]int64
+	Upstreams            map[string]UpstreamSeed
+	Countries            map[string]int64 // answers with an address in the country
+	CountriesBlocked     map[string]int64 // of those fully blocked by country
+	CountriesRemoved     map[string]int64
+	CountriesListBlocked map[string]int64
+	CountryClients       map[string][]string
+}
+
+// UpstreamSeed is the traffic of one upstream in a Seed.
+type UpstreamSeed struct {
+	Count int64
+	SumMS float64
+}
+
+// SaveSeed stores a finished hour (it replaces what the store had for that hour). The hour
+// must not be in memory: hours that still receive queries are recorded with Record.
+func (r *Recorder) SaveSeed(s Seed) error {
+	var top []store.TopEntry
+	add := func(kind string, m map[string]int64) {
+		for key, n := range m {
+			if key != "" && n > 0 {
+				top = append(top, store.TopEntry{Kind: kind, Key: key, Count: n})
+			}
+		}
+	}
+	add(kindDomain, s.Domains)
+	add(kindAllowed, s.Allowed)
+	add(kindBlocked, s.Blocked)
+	add(kindClient, s.Clients)
+	add(kindClientBlocked, s.ClientsBlocked)
+	for addr, u := range s.Upstreams {
+		if u.Count > 0 {
+			top = append(top, store.TopEntry{Kind: kindUpstream, Key: addr, Count: u.Count, Sum: u.SumMS})
+		}
+	}
+	add(kindCountry, s.Countries)
+	add(kindCountryBlocked, s.CountriesBlocked)
+	add(kindCountryRemoved, s.CountriesRemoved)
+	add(kindCountryListBlocked, s.CountriesListBlocked)
+	for code, ips := range s.CountryClients {
+		for _, ip := range ips {
+			top = append(top, store.TopEntry{Kind: kindCountryClient, Key: code + "|" + ip, Count: 1})
+		}
+	}
+	s.Totals.Hour = hourOf(s.Totals.Hour)
+	return r.st.SaveHour(s.Totals, limitTopBy(top, storeLimit))
+}

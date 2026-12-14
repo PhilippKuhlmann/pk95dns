@@ -10,6 +10,7 @@ import (
 	_ "time/tzdata" // TZ works without /usr/share/zoneinfo (static binary, minimal images)
 
 	"pk95dns/internal/app"
+	"pk95dns/internal/demo"
 )
 
 // version is set by the image build (-ldflags "-X main.version=…").
@@ -28,6 +29,9 @@ func main() {
 		UIURL: os.Getenv("PK95_UI_URL"),
 		// PK95DNS_GEOIP=off: no country database (no download, no country statistics or blocking)
 		NoGeoDownload: os.Getenv("PK95DNS_GEOIP") == "off",
+		// PK95_DEMO=1 (true, yes, on): demo with sample data, no DNS port, nothing outgoing;
+		// ignored in Core mode
+		Demo: demo.Enabled(os.Getenv("PK95_DEMO")),
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

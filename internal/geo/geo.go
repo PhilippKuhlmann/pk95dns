@@ -23,8 +23,9 @@ type DB struct {
 }
 
 type reader struct {
-	r    *maxminddb.Reader
-	date string // build date of the file, YYYY-MM-DD (UTC)
+	r      *maxminddb.Reader
+	date   string                // build date of the file, YYYY-MM-DD (UTC)
+	static map[netip.Addr]string // instead of r: fixed addresses (LoadStatic, demo mode)
 }
 
 // record is the part of a DB-IP (and GeoLite2) country record we use.
@@ -52,10 +53,25 @@ func (d *DB) Load(path string) error {
 	if r.Metadata.BuildEpoch > 0 {
 		date = time.Unix(int64(r.Metadata.BuildEpoch), 0).UTC().Format("2006-01-02")
 	}
-	if old := d.cur.Swap(&reader{r: r, date: date}); old != nil {
+	d.swap(&reader{r: r, date: date})
+	return nil
+}
+
+// LoadStatic makes a fixed table of addresses the current database (demo mode: the
+// countries come from the sample data, there is no DB-IP file). date is shown as the
+// database date (YYYY-MM-DD).
+func (d *DB) LoadStatic(date string, countries map[netip.Addr]string) {
+	table := make(map[netip.Addr]string, len(countries))
+	for a, code := range countries {
+		table[a.Unmap()] = strings.ToUpper(code)
+	}
+	d.swap(&reader{date: date, static: table})
+}
+
+func (d *DB) swap(r *reader) {
+	if old := d.cur.Swap(r); old != nil && old.r != nil {
 		time.AfterFunc(closeDelay, func() { old.r.Close() })
 	}
-	return nil
 }
 
 // Available reports whether a database is loaded.
@@ -82,6 +98,9 @@ func (d *DB) Country(a netip.Addr) string {
 	r := d.cur.Load()
 	if r == nil {
 		return ""
+	}
+	if r.r == nil {
+		return r.static[a.Unmap()]
 	}
 	var rec record
 	res := r.r.Lookup(a.Unmap())
