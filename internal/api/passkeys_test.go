@@ -755,11 +755,16 @@ func TestLoginPagePasskeyMarkup(t *testing.T) {
 	w := e.do("GET", "/login", nil)
 	expect(t, w, 200)
 	body := w.Body.String()
-	for _, want := range []string{`autocomplete="username webauthn"`, `name="remember" value="1"`, "Angemeldet bleiben",
+	for _, want := range []string{`autocomplete="username"`, `name="remember" value="1"`, "Angemeldet bleiben",
 		`x-data="pk95PasskeyLogin"`, "Mit Passkey anmelden", ">oder<"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("login page without %q", want)
 		}
+	}
+	// The passkey is offered only by the button below the form, not as a suggestion in the user
+	// name field (Core v1.38.3): no "webauthn" autocomplete token.
+	if strings.Contains(body, "webauthn") {
+		t.Error(`login page offers the passkey in the user name field (autocomplete "webauthn")`)
 	}
 	if strings.Contains(body, `value="1" checked`) {
 		t.Error("remember checked by default")
