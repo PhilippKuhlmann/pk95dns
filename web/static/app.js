@@ -1121,6 +1121,7 @@
       if (COUNTRY_CODES.includes(code) && !this.selected.includes(code)) this.selected.push(code);
     },
     async setResolve(value) {
+      this.resolveBlocked = value; // follow the checkbox, so setting it back on an error redraws it
       try {
         const g = await this.call('/api/geo', { method: 'PUT', body: { ...this.saved, resolve_blocked: value } });
         this.resolveBlocked = g && 'resolve_blocked' in g ? !!g.resolve_blocked : value;

@@ -38,7 +38,7 @@ const (
 	msgCSRF       = "Ungültiges oder fehlendes CSRF-Token. Bitte lade die Seite neu."
 	msgLoginStale = "Die Anmeldeseite war nicht mehr gültig. Bitte melde dich erneut an."
 	loginTagline  = "Benutzer admin. Beim ersten Start steht das Passwort in der Datei initial-admin-password im Datenordner."
-	demoTagline   = "Eine Demo mit den Beispieldaten der Muster GmbH. Ein Neustart setzt alles zurück."
+	demoTagline   = "Eine Demo mit den Beispieldaten der Muster GmbH, nur zum Ansehen."
 	demoUser      = "demo" // the login of the demo (internal/demo.User)
 	appID         = "dns"
 	appName       = "DNS"

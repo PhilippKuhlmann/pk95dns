@@ -446,7 +446,7 @@ func protocolReason(err error) string {
 func (a *API) account(h func(http.ResponseWriter, *http.Request, session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// In the demo the list answers (empty) whether or not PK95_UI_URL is set; the
-		// other paths are locked (lockSession).
+		// other paths are locked (readOnlyDemo, lockSession).
 		if !a.d.Demo && !a.passkeysOn(w) {
 			return
 		}

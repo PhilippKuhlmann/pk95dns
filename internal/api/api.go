@@ -59,8 +59,8 @@ type Deps struct {
 	// Upstreams returns the health of the main upstreams (GET /api/status). Optional.
 	Upstreams func() []upstream.Health
 
-	// Demo mode (PK95_DEMO=1, never together with CoreMode): the routes wrapped in lock answer
-	// 403, the pages show the demo banner and the login page the demo login.
+	// Demo mode (PK95_DEMO=1, never together with CoreMode): read-only (readOnlyDemo), the
+	// pages show the demo banner and the login page the demo login.
 	Demo bool
 	// Stand-ins of the demo (nil: the real ones): the listener status, the cache numbers and
 	// the upstream test (default upstream.Test).
@@ -114,6 +114,8 @@ type API struct {
 
 	ui *uiTemplates // standalone web interface (nil in Core mode)
 	pk *passkeys    // passkeys of the interface (nil in Core mode)
+
+	patterns []string // every registered route, in order (the demo test walks them)
 }
 
 // New builds the handler.
@@ -136,7 +138,7 @@ func New(d Deps) *API {
 		}
 	}
 	a.routes()
-	a.handler = a.secure(a.limitBody(a.requireJSON(a.auth(a.mux))))
+	a.handler = a.secure(a.limitBody(a.requireJSON(a.auth(a.readOnlyDemo(a.mux)))))
 	return a
 }
 
@@ -145,13 +147,21 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.handler.ServeHTTP(w, r)
 }
 
+// routeTable registers routes on the mux and records their patterns.
+type routeTable struct{ a *API }
+
+func (t routeTable) HandleFunc(pattern string, h http.HandlerFunc) {
+	t.a.mux.HandleFunc(pattern, h)
+	t.a.patterns = append(t.a.patterns, pattern)
+}
+
 func (a *API) routes() {
-	m := a.mux
+	m := routeTable{a}
 	// Authentication.
 	m.HandleFunc("POST /api/login", a.handleLogin)
 	m.HandleFunc("POST /api/logout", a.handleLogout)
 	m.HandleFunc("GET /api/me", a.handleMe)
-	m.HandleFunc("POST /api/password", a.lock(a.handlePassword))
+	m.HandleFunc("POST /api/password", a.handlePassword)
 
 	// Core protocol.
 	m.HandleFunc("GET /core/health", a.handleHealth)
@@ -228,12 +238,12 @@ func (a *API) routes() {
 		m.HandleFunc("POST /logout", a.handleLogoutForm)
 		// Passkeys (GET /account itself is a page of handleWeb).
 		m.HandleFunc("GET /login/passkey/options", a.lock(a.handlePasskeyLoginOptions))
-		m.HandleFunc("POST /login/passkey", a.lock(a.handlePasskeyLogin))
+		m.HandleFunc("POST /login/passkey", a.handlePasskeyLogin)
 		m.HandleFunc("GET /account/passkeys", a.account(a.handlePasskeyList))
 		m.HandleFunc("GET /account/passkeys/options", a.account(a.lockSession(a.handlePasskeyCreateOptions)))
-		m.HandleFunc("POST /account/passkeys", a.account(a.lockSession(a.handlePasskeyCreate)))
-		m.HandleFunc("DELETE /account/passkeys/{id}", a.account(a.lockSession(a.handlePasskeyDelete)))
-		m.HandleFunc("POST /account/confirm", a.account(a.lockSession(a.handleConfirm)))
+		m.HandleFunc("POST /account/passkeys", a.account(a.handlePasskeyCreate))
+		m.HandleFunc("DELETE /account/passkeys/{id}", a.account(a.handlePasskeyDelete))
+		m.HandleFunc("POST /account/confirm", a.account(a.handleConfirm))
 		m.HandleFunc("GET /ui/", a.handleAsset)
 		m.HandleFunc("GET /static/", a.handleAsset)
 	}
@@ -245,10 +255,39 @@ func (a *API) routes() {
 // msgDemo is the answer of everything the demo does not allow (PK95 UI kit README → Demo mode).
 const msgDemo = "In der Demo nicht möglich."
 
-// lock answers 403 in demo mode instead of calling h: changing the password, the passkeys.
-// Nothing else is locked: every other change stays inside the demo's own data, and what
-// would reach outside (list downloads, the upstream test) is answered by the demo's
-// stand-ins (internal/demo).
+// demoWrites are the only writing routes the demo answers. Everything else that is not a plain
+// read is refused by readOnlyDemo, so a new route is locked until it is listed here, with the
+// reason why it changes nothing a visitor could see or keep.
+var demoWrites = map[string]bool{
+	// Signing in and out: only the visitor's own session (the login limit stays on).
+	"POST /api/login":  true,
+	"POST /api/logout": true,
+	"POST /login":      true,
+	"POST /logout":     true,
+	// "Upstreams testen": stores nothing, and the demo's stand-in (Deps.TestUpstream) makes
+	// up the answer times; nothing is sent.
+	"POST /api/upstreams/test": true,
+}
+
+// readOnlyDemo makes the demo read-only: every request that is not GET, HEAD or OPTIONS is
+// answered with 403, except the routes in demoWrites. Outside the demo it does nothing.
+func (a *API) readOnlyDemo(next http.Handler) http.Handler {
+	if !a.d.Demo {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !safeMethod(r.Method) {
+			if _, pattern := a.mux.Handler(r); !demoWrites[pattern] {
+				writeError(w, http.StatusForbidden, msgDemo)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// lock answers 403 in demo mode instead of calling h: the reading routes that only prepare a
+// locked write (the passkey options). Writing routes need no lock, see readOnlyDemo.
 func (a *API) lock(h http.HandlerFunc) http.HandlerFunc {
 	if !a.d.Demo {
 		return h
