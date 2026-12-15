@@ -73,10 +73,13 @@ type Deps struct {
 	CoreToken string
 	// UIURL is the HTTPS address of the standalone interface (PK95_UI_URL): the relying party
 	// of its passkeys. Empty: no passkeys. Not used in Core mode.
-	UIURL     string
-	DataDir   string // initial-admin-password lives here
-	StartedAt time.Time
-	Now       func() time.Time // nil = time.Now
+	UIURL string
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For counts for the login limit
+	// (PK95_TRUSTED_PROXIES, clientip.go). Empty: none. Not used in Core mode.
+	TrustedProxies string
+	DataDir        string // initial-admin-password lives here
+	StartedAt      time.Time
+	Now            func() time.Time // nil = time.Now
 }
 
 // InvalidError is an error caused by the submitted values; the API answers it with 422 and
@@ -115,6 +118,8 @@ type API struct {
 	ui *uiTemplates // standalone web interface (nil in Core mode)
 	pk *passkeys    // passkeys of the interface (nil in Core mode)
 
+	proxies proxyList // trusted reverse proxies (nil in Core mode)
+
 	patterns []string // every registered route, in order (the demo test walks them)
 }
 
@@ -130,6 +135,7 @@ func New(d Deps) *API {
 	a.initToken()
 	if !d.CoreMode {
 		a.ui = loadTemplates()
+		a.proxies = parseProxies(d.TrustedProxies)
 		a.pk = newPasskeys(d.UIURL)
 		if a.pk.wa != nil {
 			slog.Info("api: passkeys on", "origin", a.pk.origin)

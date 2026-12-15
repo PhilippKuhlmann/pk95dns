@@ -42,6 +42,9 @@ type Config struct {
 	CoreToken string
 	// UIURL is the HTTPS address of the standalone interface (PK95_UI_URL), needed for passkeys.
 	UIURL string
+	// TrustedProxies (PK95_TRUSTED_PROXIES): reverse proxies in front of the standalone
+	// interface whose X-Forwarded-For counts for the login limit.
+	TrustedProxies string
 	// NoGeoDownload: do not download the country database (PK95DNS_GEOIP=off; tests).
 	// An existing file is not loaded either; countries then stay unavailable.
 	NoGeoDownload bool
@@ -420,6 +423,7 @@ func (a *app) handler() http.Handler {
 		CoreMode:       a.cfg.CoreMode,
 		CoreToken:      a.cfg.CoreToken,
 		UIURL:          a.cfg.UIURL,
+		TrustedProxies: a.cfg.TrustedProxies,
 		DataDir:        a.cfg.DataDir,
 		StartedAt:      a.started,
 	}

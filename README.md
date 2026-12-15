@@ -61,7 +61,7 @@ Teil von PK95 – läuft eigenständig oder unter [PK95 Core](https://github.com
 Ausprobieren ohne Installation, mit den Beispieldaten der Muster GmbH aus der Demo von PK95 Core:
 
 ```sh
-docker run --rm -p 8053:8053 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-dns:1.8.0
+docker run --rm -p 8053:8053 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-dns:1.9.0
 ```
 
 Dann `http://localhost:8053` öffnen und als `demo` mit dem Passwort `pk95-demo-2026` anmelden. Die Demo belegt
@@ -131,7 +131,7 @@ aus der [Demo](#demo), daher der Demo-Hinweis über jeder Seite.
 ```yaml
 services:
   dns:
-    image: ghcr.io/philippkuhlmann/pk95-dns:1.8.0
+    image: ghcr.io/philippkuhlmann/pk95-dns:1.9.0
     container_name: pk95-dns
     restart: unless-stopped
     network_mode: host            # Port 53 und 8053 des Hosts, echte Client-Adressen
@@ -166,6 +166,8 @@ verschwindet danach. Anschließend die IP des Servers im Router als DNS-Server e
 - **Anmeldung:** ein Konto `admin`. Die Sitzung liegt in einem HttpOnly-Cookie mit `SameSite=Strict` (hinter
   einem Reverse Proxy mit `X-Forwarded-Proto: https` auch `Secure`); jede ändernde Anfrage braucht das
   CSRF-Token der Sitzung. Nach fünf Fehlversuchen ist die Anmeldung von dieser Adresse 15 Minuten gesperrt.
+  Hinter einem Reverse Proxy dessen Adresse in `PK95_TRUSTED_PROXIES` eintragen, sonst gilt die Sperre für alle
+  Besucher zusammen.
   Abmelden über das Benutzermenü oben rechts. Passwörter und andere Geheimnisse gehen nie an den Browser.
 - **Angemeldet bleiben:** Mit dem Haken hält die Sitzung 30 Tage, auch über einen Neustart des Browsers. Ohne
   ihn endet sie mit dem Browser oder nach zwei Stunden ohne Aktivität. Updates und Neustarts des Containers
@@ -187,6 +189,7 @@ verschwindet danach. Anschließend die IP des Servers im Router als DNS-Server e
 | `TZ` | – | Zeitzone für das Log und die Tagesbalken der 30-Tage-Statistik |
 | `PK95DNS_GEOIP` | – | `off`: keine Länder-Datenbank laden (keine Länderstatistik, keine Ländersperre) |
 | `PK95_UI_URL` | – | HTTPS-Adresse der Oberfläche hinter dem Reverse Proxy, etwa `https://dns.example.com`; schaltet Passkeys ein (zum Testen geht auch `http://localhost:<port>`) |
+| `PK95_TRUSTED_PROXIES` | – | Reverse Proxys vor der Oberfläche, deren `X-Forwarded-For` als Besucheradresse für die Sperre nach Fehlversuchen gilt, etwa `192.0.2.10`; IPs oder CIDRs mit Komma. Leer: Der Kopf wird nicht gelesen |
 | `PK95_DEMO` | – | `1` (auch `true`, `yes`, `on`): [Demo](#demo) mit Beispieldaten, nur zum Ansehen, ohne DNS-Port, ohne Verbindungen nach außen, ohne Daten im Datenordner; unter Core ignoriert |
 
 Alles Weitere stellt man in der Oberfläche ein. Nachschlagen:

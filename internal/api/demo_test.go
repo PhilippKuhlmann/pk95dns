@@ -304,13 +304,13 @@ func TestDemoBannerAndLoginHint(t *testing.T) {
 			w := e.do("GET", p, nil)
 			expect(t, w, 200)
 			body := w.Body.String()
-			banner := strings.Contains(body, "data-demo-banner") && strings.Contains(body, "Alle Daten sind Beispieldaten")
+			banner := strings.Contains(body, "data-demo-banner") && strings.Contains(body, "Du kannst alles ansehen, Speichern und Ändern ist gesperrt.")
 			if banner != demo || strings.Contains(body, "data-demo") != demo {
 				t.Errorf("demo %v: %s banner %v", demo, p, banner)
 			}
 		}
 		w = e.do("GET", "/account", nil)
-		if strings.Contains(w.Body.String(), "data-passkeys-demo") != demo || strings.Contains(w.Body.String(), `x-data="pk95Passkeys"`) == demo {
+		if !strings.Contains(w.Body.String(), `x-data="pk95Passkeys"`) { // the kit page shows the 403's text itself
 			t.Errorf("demo %v: account page", demo)
 		}
 	}

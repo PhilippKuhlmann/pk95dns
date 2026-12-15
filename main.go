@@ -27,6 +27,9 @@ func main() {
 		CoreToken: os.Getenv("PK95_CORE_TOKEN"),
 		// PK95_UI_URL: HTTPS address of the standalone interface (passkeys), e.g. https://dns.example.com
 		UIURL: os.Getenv("PK95_UI_URL"),
+		// PK95_TRUSTED_PROXIES: reverse proxies whose X-Forwarded-For counts for the login limit,
+		// IPs or CIDRs, e.g. 192.0.2.10
+		TrustedProxies: os.Getenv("PK95_TRUSTED_PROXIES"),
 		// PK95DNS_GEOIP=off: no country database (no download, no country statistics or blocking)
 		NoGeoDownload: os.Getenv("PK95DNS_GEOIP") == "off",
 		// PK95_DEMO=1 (true, yes, on): demo with sample data, no DNS port, nothing outgoing;
