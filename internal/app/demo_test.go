@@ -319,7 +319,8 @@ func TestDemoMode(t *testing.T) {
 		t.Error("countries not available")
 	}
 
-	// locked: the exact demo error
+	// read-only: changes answer the exact demo error (every route: TestDemoReadOnly in
+	// internal/api), the upstream test answers from inside
 	for _, c := range []struct {
 		method, path string
 		body         any
@@ -327,53 +328,26 @@ func TestDemoMode(t *testing.T) {
 		{"POST", "/api/password", map[string]string{"current": demo.Password, "new": "another-password-456"}},
 		{"GET", "/account/passkeys/options", nil},
 		{"POST", "/account/passkeys", map[string]string{}},
-		{"DELETE", "/account/passkeys/1", nil},
-		{"POST", "/account/confirm", map[string]string{"password": demo.Password}},
+		{"POST", "/api/lists/1/refresh", map[string]any{}},
+		{"DELETE", "/api/lists/1", map[string]any{}},
+		{"PUT", "/api/rules", map[string]string{"text": "||demo-change.example.com^"}},
+		{"POST", "/api/clients", map[string]any{"name": "Besucher", "ids": []string{"192.0.2.10"}, "use_global_settings": true, "use_global_services": true}},
+		{"POST", "/api/protection", map[string]any{"enabled": false}},
+		{"DELETE", "/api/querylog", map[string]any{}},
 	} {
 		code, body := r.do(c.method, c.path, c.body)
 		if code != 403 || strings.TrimSpace(body) != `{"error":"In der Demo nicht möglich."}` {
 			t.Errorf("%s %s: %d %s", c.method, c.path, code, body)
 		}
 	}
-
-	// what would go out is answered inside: a list update and the upstream test
-	code, body := r.do("POST", "/api/lists/1/refresh", map[string]any{})
-	if code != 202 {
-		t.Fatalf("refresh: %d %s", code, body)
-	}
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		var now []store.List
-		r.json("/api/lists", &now)
-		if now[0].UpdatedAt > ls[0].UpdatedAt && now[0].LastError == "" {
-			if now[0].RuleCount == ls[0].RuleCount {
-				t.Error("rule count unchanged after the update")
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("list not updated: %+v", now[0])
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	code, body = r.do("POST", "/api/upstreams/test", map[string]any{"upstreams": []string{"https://dns.quad9.net/dns-query"}})
+	code, body := r.do("POST", "/api/upstreams/test", map[string]any{"upstreams": []string{"https://dns.quad9.net/dns-query"}})
 	if code != 200 || !strings.Contains(body, `"ok":true`) {
 		t.Errorf("upstream test: %d %s", code, body)
 	}
 
-	// a visitor's changes stay until the restart
-	code, body = r.do("PUT", "/api/rules", map[string]string{"text": "||demo-change.example.com^"})
-	if code != 200 {
-		t.Fatalf("rules: %d %s", code, body)
-	}
-	code, body = r.do("POST", "/api/clients", map[string]any{"name": "Besucher", "ids": []string{"192.0.2.10"}, "use_global_settings": true, "use_global_services": true})
-	if code != 200 && code != 201 {
-		t.Fatalf("client: %d %s", code, body)
-	}
-
 	// the live traffic keeps the query log moving
 	newest := qlog.Items[0].TS
-	deadline = time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for {
 		r.json("/api/querylog?limit=1", &qlog)
 		if len(qlog.Items) == 1 && qlog.Items[0].TS > newest {
@@ -418,6 +392,42 @@ func TestDemoMode(t *testing.T) {
 	r.stop()
 	if after := dirState(t, cfg.DataDir); after != before {
 		t.Errorf("data dir changed: %q → %q", before, after)
+	}
+}
+
+// The automatic list update runs in the demo too: it downloads nothing (the gate is watched)
+// and only moves the sample numbers. Visitors cannot start one, so the list manager is asked
+// directly.
+func TestDemoListUpdate(t *testing.T) {
+	watchGate(t)
+	netguard.Close()
+	defer netguard.Open()
+	a, err := newApp(Config{DataDir: t.TempDir(), Demo: true, NoGeoDownload: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.st.Close()
+	before, err := a.st.Lists()
+	if err != nil || len(before) == 0 {
+		t.Fatalf("lists %v %v", before, err)
+	}
+	a.lists.Refresh(before[0].ID)
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		now, err := a.st.Lists()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if now[0].UpdatedAt > before[0].UpdatedAt && !a.lists.Updating(before[0].ID) {
+			if now[0].LastError != "" || now[0].RuleCount == before[0].RuleCount {
+				t.Errorf("after the update: %+v", now[0])
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("list not updated: %+v", now[0])
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

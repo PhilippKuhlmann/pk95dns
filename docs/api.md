@@ -96,16 +96,23 @@ password stays valid next to the passkeys.
 ## Demo mode
 
 With `PK95_DEMO=1` (standalone only; ignored in Core mode) the API serves the sample data of PK95 Core's
-demo from a fresh temporary store. Every route works as described here, against that store, with these
-differences:
+demo from a fresh temporary store. **The demo is read-only:** every request other than `GET`, `HEAD` and
+`OPTIONS` answers `403 {"error": "In der Demo nicht möglich."}`, whatever the route, except the ones listed in
+`demoWrites` (`internal/api/api.go`):
+
+| Allowed writing route | Why it changes nothing |
+|---|---|
+| `POST /login`, `POST /logout`, `POST /api/login`, `POST /api/logout` | only the visitor's own session |
+| `POST /api/upstreams/test` | stores nothing; the answer is made up, nothing is sent |
+
+Signed-out requests still answer `401`, and a request without its CSRF token or JSON content type `403`/`415`
+as usual. The reading routes work as described here, with these differences:
 
 | Route | In the demo |
 |---|---|
-| `POST /api/password` | `403 {"error": "In der Demo nicht möglich."}` |
 | `GET /account/passkeys` | `200 []` (also without `PK95_UI_URL`) |
-| `GET /account/passkeys/options`, `POST /account/passkeys`, `DELETE /account/passkeys/{id}`, `POST /account/confirm` | `403` as above |
-| `GET /login/passkey/options`, `POST /login/passkey` | `403` as above (the login page shows no passkey button) |
-| `POST /api/lists/refresh`, `POST /api/lists/{id}/refresh` | `202` as usual; the update downloads nothing, it sets a slightly changed rule count and `updated_at` |
+| `GET /account/passkeys/options`, `GET /login/passkey/options` | `403` as above (the login page shows no passkey button) |
+| `GET /api/lists` | the automatic update downloads nothing; it sets a slightly changed `rule_count` and `updated_at` |
 | `POST /api/upstreams/test` | `200` as usual: invalid addresses fail as usual, valid ones answer `ok: true` after 7–24 ms; nothing is sent |
 | `GET /api/status` | `dns` is the listener of the sample server (`0.0.0.0:53`, no port is bound); `cache` and `upstreams` come from the sample numbers plus the demo's traffic |
 | `GET /api/geo` | `available: true`, `db_date` the first of the month; countries come from the sample data, not from a DB-IP file |
