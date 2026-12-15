@@ -36,7 +36,7 @@ the first password change.
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /api/login` | `{"username","password","remember"}` (`remember` optional, boolean) | `200 {"username"}` + cookie; `401` wrong; `429` after 5 failures per client in 15 min (client = IPv4 address or IPv6 /64; attempts in flight count, so parallel requests cannot exceed the limit) |
+| `POST /api/login` | `{"username","password","remember"}` (`remember` optional, boolean) | `200 {"username"}` + cookie; `401` wrong; `429` after 5 failures per client in 15 min (client = IPv4 address or IPv6 /64 of the direct peer, or behind a proxy in `PK95_TRUSTED_PROXIES` the last `X-Forwarded-For` entry that is not such a proxy; attempts in flight count, so parallel requests cannot exceed the limit) |
 | `POST /api/logout` | – | `204` |
 | `GET /api/me` | – | `200 {"username","core_mode":false}` or `401` |
 | `POST /api/password` | `{"current","new"}` | `204`; `422` fields `current` (wrong) / `new` (min. 12 chars) |

@@ -330,7 +330,7 @@ func (a *API) handlePasskeyLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, msgLoginStale)
 		return
 	}
-	key := loginKey(clientIP(r))
+	key := loginKey(a.clientIP(r))
 	now := a.d.Now()
 	if a.limiter.blocked(key, now) {
 		writeError(w, http.StatusTooManyRequests, msgLoginTooMany)

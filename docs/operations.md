@@ -55,7 +55,7 @@ Der Name des Volumes richtet sich nach dem Projektordner, `docker volume ls` zei
 `demo` / `pk95-demo-2026`:
 
 ```sh
-docker run --rm -p 8053:8053 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-dns:1.8.0
+docker run --rm -p 8053:8053 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-dns:1.9.0
 PK95_DEMO=1 PK95DNS_LISTEN=127.0.0.1:18053 go run .   # lokal, ohne root
 ```
 

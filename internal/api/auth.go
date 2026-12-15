@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -210,15 +209,6 @@ func (a *API) auth(next http.Handler) http.Handler {
 	})
 }
 
-// clientIP is the remote address without port (the limiter key; proxies are not trusted).
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
-
 func secureRequest(r *http.Request) bool {
 	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
@@ -257,7 +247,7 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Remember bool   `json:"remember"`
 	}
 	// The body is read before the attempt is counted: a broken request is no failed login.
-	key := loginKey(clientIP(r))
+	key := loginKey(a.clientIP(r))
 	if !a.limiter.blocked(key, a.d.Now()) && !decode(w, r, &body) {
 		return
 	}
@@ -285,7 +275,7 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 // against a dummy hash for unknown users). It answers the user and 200, or a status
 // (401, 429, 500; 0 when the request was cancelled) with a German message.
 func (a *API) authenticate(r *http.Request, username, password string) (store.User, int, string) {
-	key := loginKey(clientIP(r))
+	key := loginKey(a.clientIP(r))
 	now := a.d.Now()
 	// The attempt is counted before the password check, in one locked step: parallel
 	// requests cannot all pass the check before the first failure is recorded.
