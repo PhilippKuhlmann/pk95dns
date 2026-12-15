@@ -123,7 +123,7 @@ aus der [Demo](#demo), daher der Demo-Hinweis über jeder Seite.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/standalone-account-dark.png">
-  <img alt="PK95 DNS: eigenständige Seite Passkeys; in der Demo lassen sich keine anlegen" src="docs/screenshots/standalone-account-light.png">
+  <img alt="PK95 DNS: eigenständige Seite Passkeys" src="docs/screenshots/standalone-account-light.png">
 </picture>
 
 `compose.yaml`:
