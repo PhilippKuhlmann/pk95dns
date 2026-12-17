@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 16 760 596" width="760" height="596">
+<!-- dns: a question walks down the name tree, advertising is blocked. Names and addresses are examples. -->
+<style>svg{--bg:#f1f6fc;--f:#e3eefa;--l:#9ec2e7;--m:#4d82cd;--t:#305392;--d:#3967b3;--p:#1f73d6;--hi:#1f73d6;--w:#b45f06} text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; } .l { stroke: var(--l); stroke-width: 1.7; fill: none; } .m { stroke: var(--m); stroke-width: 2; fill: none; } .w { stroke: var(--w); stroke-width: 1.8; fill: none; } .h { fill: var(--hi); } .s { fill: var(--f); } .o { fill: var(--bg); } .wf { fill: var(--w); } .ph { stroke: var(--p); } .dash { stroke-dasharray: 7 5; } .t { font-size: 15px; font-weight: 500; fill: var(--t); } .d { font-size: 12.5px; fill: var(--d); } .wt { font-size: 12.5px; font-weight: 500; fill: var(--w); } .c { text-anchor: middle; } .e { text-anchor: end; } .p { stroke: var(--p); stroke-width: 3; stroke-linecap: round; fill: none; stroke-dasharray: 3 100; animation: run 6s linear infinite; } .pw { stroke: var(--w); } .k { fill: var(--p); animation: blink 4s ease-in-out infinite; } .on { animation: on 10s ease-in-out infinite; } .grow { transform-box: fill-box; transform-origin: left center; animation: grow 10s ease-in-out infinite; } .ping { transform-box: fill-box; transform-origin: center; animation: ping 4.5s ease-out infinite; } .x1 { animation: x1 9s ease-in-out infinite; } .x2 { animation: x2 9s ease-in-out infinite; opacity: 0; } .alt { animation: alt 10s ease-in-out infinite; opacity: 0; } .neu { animation: neu 10s ease-in-out infinite; } .fill { transform-box: fill-box; transform-origin: left center; animation: fill 10s ease-in-out infinite; } @keyframes run { from { stroke-dashoffset: 103; } to { stroke-dashoffset: 0; } } @keyframes blink { 50% { opacity: .25; } } @keyframes on { 0%, 100% { opacity: .16; } 12%, 80% { opacity: 1; } } @keyframes grow { 0% { transform: scaleX(0); } 25%, 90% { transform: scaleX(1); } 100% { transform: scaleX(0); } } @keyframes ping { from { transform: scale(.35); opacity: .9; } to { transform: scale(1); opacity: 0; } } @keyframes x1 { 0%, 44% { opacity: 1; } 50%, 94% { opacity: 0; } 100% { opacity: 1; } } @keyframes x2 { 0%, 44% { opacity: 0; } 50%, 94% { opacity: 1; } 100% { opacity: 0; } } @keyframes spin { to { transform: rotate(360deg); } } @keyframes slide { to { transform: translateX(-200px); } } @keyframes pull { 0%, 100% { transform: translateX(0); } 30%, 60% { transform: translateX(34px); } } @keyframes ecg { from { stroke-dashoffset: 100; } 60%, 100% { stroke-dashoffset: 0; } } @keyframes sway { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(16deg); } } @keyframes drop { 0% { transform: translateY(-34px); opacity: 0; } 18%, 90% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } } @keyframes alt { 0%, 24% { opacity: 1; } 30%, 94% { opacity: 0; } 100% { opacity: 1; } } @keyframes neu { 0%, 24% { opacity: 0; } 30%, 94% { opacity: 1; } 100% { opacity: 0; } } @keyframes fill { 0% { transform: scaleX(0); } 26%, 94% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } } @media (prefers-reduced-motion: reduce) { * { animation: none !important; } .p, .ping { opacity: 0; } }</style>
+<rect x="6" y="40" width="214" height="64" class="l s"/>
+<text x="20" y="66" class="t">Laptop</text>
+<text x="20" y="86" class="d">www.example.com ?</text>
+<path d="M113 104 V190" class="l"/>
+<path d="M113 104 V190" pathLength="100" class="p" style="animation-duration:2.9s;animation-delay:0s"/>
+<rect x="6" y="190" width="214" height="230" class="m s"/>
+<text x="20" y="218" class="t">PK95 DNS</text>
+<rect x="20" y="236" width="186" height="14" rx="2" class="l"/>
+<g class="on" style="animation-delay:0s;opacity:.4">
+<rect x="20" y="236" width="120" height="14" rx="2" class="h"/></g>
+<rect x="20" y="262" width="186" height="14" rx="2" class="l"/>
+<g class="on" style="animation-delay:-2s;opacity:.4">
+<rect x="20" y="262" width="186" height="14" rx="2" class="h"/></g>
+<rect x="20" y="288" width="186" height="14" rx="2" class="l"/>
+<g class="on" style="animation-delay:-4s;opacity:.4">
+<rect x="20" y="288" width="70" height="14" rx="2" class="h"/></g>
+<rect x="20" y="314" width="186" height="14" rx="2" class="l"/>
+<g class="on" style="animation-delay:-6s;opacity:.4">
+<rect x="20" y="314" width="150" height="14" rx="2" class="h"/></g>
+<rect x="20" y="340" width="186" height="14" rx="2" class="l"/>
+<g class="on" style="animation-delay:-8s;opacity:.4">
+<rect x="20" y="340" width="96" height="14" rx="2" class="h"/></g>
+<text x="20" y="400" class="d">Filter und Cache</text>
+<path d="M113 420 V500" class="w dash"/>
+<path d="M113 420 V490" pathLength="100" class="p pw" style="animation-duration:3.4s;animation-delay:-1s"/>
+<g>
+<rect x="6" y="512" width="214" height="64" class="w dash"/>
+<text x="20" y="538" class="wt">werbung.example</text>
+<text x="20" y="560" class="wt">geblockt</text></g>
+<path d="M189 537 L203 551 M203 537 L189 551" class="w" style="stroke-width:3"/>
+<path d="M520 70 L390 200" class="l"/>
+<path d="M520 70 L520 200" class="l"/>
+<path d="M520 70 L650 200" class="l"/>
+<path d="M520 200 L520 330" class="l"/>
+<path d="M520 330 L390 470" class="l"/>
+<path d="M520 330 L520 470" class="l"/>
+<path d="M520 330 L650 470" class="l"/>
+<path d="M220 300 H300 V70 H520" class="l"/>
+<path d="M220 300 H300 V70 H520 V330 L390 470" pathLength="100" class="p" style="animation-duration:6.5s;animation-delay:0s"/>
+<path d="M390 470 L520 330 V70 H300 V300 H220" pathLength="100" class="p" style="animation-duration:7.9s;animation-delay:-3s"/>
+<circle cx="520" cy="70" r="38" class="l o"/>
+<circle cx="520" cy="70" r="38" class="m s on" style="animation-delay:-10.0s;animation-duration:8s"/>
+<text x="520" y="75" class="t c">.</text>
+<circle cx="390" cy="200" r="38" class="l o"/>
+<text x="390" y="205" class="t c">de</text>
+<circle cx="520" cy="200" r="38" class="l o"/>
+<circle cx="520" cy="200" r="38" class="m s on" style="animation-delay:-8.8s;animation-duration:8s"/>
+<text x="520" y="205" class="t c">com</text>
+<circle cx="650" cy="200" r="38" class="l o"/>
+<text x="650" y="205" class="t c">org</text>
+<circle cx="520" cy="330" r="38" class="l o"/>
+<circle cx="520" cy="330" r="38" class="m s on" style="animation-delay:-7.6s;animation-duration:8s"/>
+<text x="520" y="335" class="d c">example</text>
+<circle cx="390" cy="470" r="38" class="l o"/>
+<circle cx="390" cy="470" r="38" class="m s on" style="animation-delay:-6.4s;animation-duration:8s"/>
+<text x="390" y="475" class="t c">www</text>
+<circle cx="520" cy="470" r="38" class="l o"/>
+<text x="520" y="475" class="t c">mail</text>
+<circle cx="650" cy="470" r="38" class="l o"/>
+<text x="650" y="475" class="t c">cloud</text>
+<path d="M390 508 V550" class="l"/>
+<rect x="300" y="550" width="180" height="48" class="l s"/>
+<text x="314" y="579.0" class="t">192.0.2.10</text>
+<text x="500" y="579" class="d">Antwort in 4 ms</text>
+</svg>
