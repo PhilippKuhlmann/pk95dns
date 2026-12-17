@@ -61,7 +61,7 @@ Teil von PK95 – läuft eigenständig oder unter [PK95 Core](https://github.com
 Ausprobieren ohne Installation, mit den Beispieldaten der Muster GmbH aus der Demo von PK95 Core:
 
 ```sh
-docker run --rm -p 8053:8053 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-dns:1.9.0
+docker run --rm -p 8053:8053 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-dns:1.10.0
 ```
 
 Dann `http://localhost:8053` öffnen und als `demo` mit dem Passwort `pk95-demo-2026` anmelden. Die Demo belegt
@@ -131,7 +131,7 @@ aus der [Demo](#demo), daher der Demo-Hinweis über jeder Seite.
 ```yaml
 services:
   dns:
-    image: ghcr.io/philippkuhlmann/pk95-dns:1.9.0
+    image: ghcr.io/philippkuhlmann/pk95-dns:1.10.0
     container_name: pk95-dns
     restart: unless-stopped
     network_mode: host            # Port 53 und 8053 des Hosts, echte Client-Adressen
