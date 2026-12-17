@@ -1,6 +1,7 @@
 package api
 
 import (
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pk95dns/web"
 )
 
 // pagePaths are the pages of the interface in menu order.
@@ -165,6 +168,32 @@ func TestUIAssets(t *testing.T) {
 		}
 	}
 	expect(t, e.do("POST", "/ui/pk95.js", "{}"), http.StatusMethodNotAllowed)
+}
+
+// The drawing next to the login card: both files are on the page and are served without a
+// session. The theme shows one of them. Only this app's drawings are in the binary.
+func TestLoginDrawing(t *testing.T) {
+	e := newEnv(t)
+	w := e.do("GET", "/login", nil)
+	expect(t, w, 200)
+	page := w.Body.String()
+	for _, p := range []string{"/ui/plans/dns.svg", "/ui/plans/dns-dark.svg"} {
+		if strings.Count(page, `<img src="`+p+`" alt=""`) != 1 {
+			t.Errorf("login page lacks %s", p)
+		}
+		w := e.do("GET", p, nil)
+		expect(t, w, 200)
+		if ct := w.Header().Get("Content-Type"); ct != "image/svg+xml" {
+			t.Errorf("%s: content type %q", p, ct)
+		}
+		if !strings.HasPrefix(w.Body.String(), "<svg") {
+			t.Errorf("%s: no drawing", p)
+		}
+	}
+	files, err := fs.ReadDir(web.FS, "ui/plans")
+	if err != nil || len(files) != 2 {
+		t.Errorf("ui/plans: %v %v", files, err)
+	}
 }
 
 func TestLoginPage(t *testing.T) {

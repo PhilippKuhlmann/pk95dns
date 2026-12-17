@@ -118,7 +118,7 @@ aus der [Demo](#demo), daher der Demo-Hinweis über jeder Seite.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/standalone-login-dark.png">
-  <img alt="PK95 DNS: eigenständige Anmeldung mit „Angemeldet bleiben“ und der Demo-Anmeldung" src="docs/screenshots/standalone-login-light.png">
+  <img alt="PK95 DNS: eigenständige Anmeldung mit der Grafik, wie PK95 DNS eine Anfrage beantwortet, und der Demo-Anmeldung" src="docs/screenshots/standalone-login-light.png">
 </picture>
 
 <picture>
