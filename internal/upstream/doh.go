@@ -8,6 +8,9 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/http/httptrace"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/miekg/dns"
@@ -22,6 +25,14 @@ const (
 	dohMaxHeaderBytes = 64 << 10
 )
 
+// HTTP/2 health check of the DoH connections: after dohPingAfter without any frame from
+// the server a PING is sent, and the connection is closed when no answer comes within
+// dohPingTimeout. Variables for tests.
+var (
+	dohPingAfter   = 10 * time.Second
+	dohPingTimeout = 5 * time.Second
+)
+
 // errRedirect is returned for any HTTP redirect: following one could downgrade the
 // transport or send the query to a host the user did not configure.
 var errRedirect = errorf("Weiterleitung (HTTP-Redirect) abgelehnt")
@@ -34,17 +45,53 @@ var errRedirect = errorf("Weiterleitung (HTTP-Redirect) abgelehnt")
 // query and DNS must not depend on it); no compression; status 200 and Content-Type
 // application/dns-message required; body at most 65535 bytes; the answer must answer the
 // question of the query.
+//
+// A connection can die silently, e.g. when the internet connection is re-established with
+// a new address: nothing is closed and no reset arrives, and the transport would keep
+// sending every query into it. Two things notice it: the HTTP/2 health check (PING after
+// a quiet period, see dohPingAfter), and like DoH3 a request that times out while nothing
+// at all arrived on its connection since it started; that connection is closed at once,
+// so the next query dials a fresh one.
 type dohUpstream struct {
 	spec      Spec
 	url       string
 	timeout   time.Duration
 	transport *http.Transport
 	client    *http.Client
+
+	mu    sync.Mutex
+	conns map[string]*dohConn // by local address
+}
+
+// dohConn is one TCP connection dialed for the transport.
+type dohConn struct {
+	net.Conn
+	u        *dohUpstream
+	key      string
+	lastRecv time.Time // dial or last response header; guarded by dohUpstream.mu
+	once     sync.Once
+}
+
+func (c *dohConn) Close() error {
+	c.once.Do(func() {
+		c.u.mu.Lock()
+		if c.u.conns[c.key] == c {
+			delete(c.u.conns, c.key)
+		}
+		c.u.mu.Unlock()
+	})
+	return c.Conn.Close()
 }
 
 func newDoH(spec Spec, opt Options, res *resolver) *dohUpstream {
 	timeout := timeoutOf(opt)
-	tr := &http.Transport{
+	u := &dohUpstream{
+		spec:    spec,
+		url:     "https://" + net.JoinHostPort(spec.Host, spec.Port) + spec.Path,
+		timeout: timeout,
+		conns:   map[string]*dohConn{},
+	}
+	u.transport = &http.Transport{
 		Proxy:              nil, // deliberately: no proxy from the environment
 		ForceAttemptHTTP2:  true,
 		DisableCompression: true,
@@ -52,7 +99,11 @@ func newDoH(spec Spec, opt Options, res *resolver) *dohUpstream {
 		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			// The URL host is resolved through the bootstrap servers, never the system
 			// resolver (which may be this DNS server itself).
-			return res.dial(ctx, spec.Host, spec.Port)
+			conn, err := res.dial(ctx, spec.Host, spec.Port)
+			if err != nil {
+				return nil, err
+			}
+			return u.track(conn), nil
 		},
 		MaxIdleConns:           dohMaxIdleConns,
 		MaxIdleConnsPerHost:    dohMaxIdleConns,
@@ -60,14 +111,31 @@ func newDoH(spec Spec, opt Options, res *resolver) *dohUpstream {
 		TLSHandshakeTimeout:    timeout,
 		ResponseHeaderTimeout:  timeout,
 		MaxResponseHeaderBytes: dohMaxHeaderBytes,
+		HTTP2: &http.HTTP2Config{
+			SendPingTimeout: dohPingAfter,
+			PingTimeout:     dohPingTimeout,
+		},
 	}
-	return &dohUpstream{
-		spec:      spec,
-		url:       "https://" + net.JoinHostPort(spec.Host, spec.Port) + spec.Path,
-		timeout:   timeout,
-		transport: tr,
-		client:    newDoHClient(tr, timeout),
+	u.client = newDoHClient(u.transport, timeout)
+	return u
+}
+
+// track registers a dialed connection until it is closed.
+func (u *dohUpstream) track(conn net.Conn) net.Conn {
+	c := &dohConn{Conn: conn, u: u, key: conn.LocalAddr().String(), lastRecv: time.Now()}
+	u.mu.Lock()
+	u.conns[c.key] = c
+	u.mu.Unlock()
+	return c
+}
+
+func (u *dohUpstream) lookupConn(info httptrace.GotConnInfo) *dohConn {
+	if info.Conn == nil {
+		return nil
 	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.conns[info.Conn.LocalAddr().String()]
 }
 
 // newDoHClient returns an http.Client that refuses redirects and has no cookie jar.
@@ -87,11 +155,44 @@ func (u *dohUpstream) Address() string { return u.spec.Raw }
 func (u *dohUpstream) Exchange(ctx context.Context, req *dns.Msg) (*dns.Msg, error) {
 	ctx, cancel := context.WithTimeout(ctx, u.timeout)
 	defer cancel()
+
+	var used atomic.Pointer[dohConn]
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GotConn: func(info httptrace.GotConnInfo) {
+			if c := u.lookupConn(info); c != nil {
+				used.Store(c)
+			}
+		},
+		GotFirstResponseByte: func() {
+			if c := used.Load(); c != nil {
+				u.mu.Lock()
+				c.lastRecv = time.Now()
+				u.mu.Unlock()
+			}
+		},
+	})
+	start := time.Now()
 	resp, err := dohExchange(ctx, u.client, u.url, u.spec, req)
 	if err != nil {
+		if c := used.Load(); c != nil && u.suspect(ctx, c, start) {
+			// Requests still waiting on this connection received nothing either.
+			_ = c.Close()
+		}
 		return nil, ctxError(ctx, err)
 	}
 	return resp, nil
+}
+
+// suspect reports whether a failed request hints at a silently dead connection: it ran
+// into its deadline after waiting at least half the upstream timeout and nothing was
+// received on c since it started.
+func (u *dohUpstream) suspect(ctx context.Context, c *dohConn, start time.Time) bool {
+	if !timedOut(ctx) || time.Since(start) < u.timeout/2 {
+		return false
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return c.lastRecv.Before(start)
 }
 
 func (u *dohUpstream) Close() error {
