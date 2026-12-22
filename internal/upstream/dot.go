@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
+	"net"
 	"sync"
 	"time"
 
@@ -79,10 +81,18 @@ func (u *dotUpstream) Exchange(ctx context.Context, req *dns.Msg) (*dns.Msg, err
 	// A pooled connection may have been closed by the server in the meantime: on error
 	// retry once with a fresh connection.
 	if conn := u.getIdle(); conn != nil {
+		start := time.Now()
 		resp, err := u.exchangeOn(ctx, conn, m)
 		if err == nil {
 			cleanAnswer(resp, req.Id, addedOPT)
 			return resp, nil
+		}
+		// No answer for at least half the timeout: the connection probably died silently
+		// (e.g. a new internet connection). The other idle ones are as old: drop them too,
+		// so the next query dials a fresh connection instead of waiting again.
+		var ne net.Error
+		if (errors.As(err, &ne) && ne.Timeout() || timedOut(ctx)) && time.Since(start) >= u.timeout/2 {
+			u.dropIdle()
 		}
 		if ctx.Err() != nil {
 			return nil, germanError(ctx.Err())
@@ -167,6 +177,16 @@ func (u *dotUpstream) putIdle(conn *dns.Conn) {
 		u.idle = append(u.idle[:0], u.idle[1:]...)
 	}
 	u.idle = append(u.idle, idleConn{conn: conn, since: now})
+}
+
+// dropIdle closes all idle connections.
+func (u *dotUpstream) dropIdle() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	for _, ic := range u.idle {
+		ic.conn.Close()
+	}
+	u.idle = nil
 }
 
 func (u *dotUpstream) idleCount() int {

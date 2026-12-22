@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"strings"
 	"sync"
@@ -389,6 +390,251 @@ func TestDoH3SilentlyDeadConnectionIsReplaced(t *testing.T) {
 	}
 	if n := relay.total.Load(); n != 2 {
 		t.Fatalf("flows = %d, want 2", n)
+	}
+}
+
+// --- TCP connections (DoH over HTTP/2, DoT) that die silently ---
+
+// tcpFreezer forwards TCP connections to target. freeze makes every connection open at
+// that moment silently drop all data in both directions, like a connection that died
+// with a new internet connection (new address, NAT state lost): nothing is closed and no
+// reset arrives. Connections opened afterwards work.
+type tcpFreezer struct {
+	ln      net.Listener
+	gen     atomic.Int64
+	accepts atomic.Int64
+}
+
+func newTCPFreezer(t *testing.T, target string) *tcpFreezer {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &tcpFreezer{ln: ln}
+	var mu sync.Mutex
+	var conns []net.Conn
+	t.Cleanup(func() {
+		_ = ln.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range conns {
+			_ = c.Close()
+		}
+	})
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			f.accepts.Add(1)
+			s, err := net.Dial("tcp", target)
+			if err != nil {
+				_ = c.Close()
+				continue
+			}
+			mu.Lock()
+			conns = append(conns, c, s)
+			mu.Unlock()
+			gen := f.gen.Load()
+			pipe := func(dst, src net.Conn) {
+				buf := make([]byte, 32<<10)
+				for {
+					n, err := src.Read(buf)
+					if err != nil {
+						_ = dst.Close()
+						return
+					}
+					if f.gen.Load() == gen {
+						_, _ = dst.Write(buf[:n])
+					}
+				}
+			}
+			go pipe(c, s)
+			go pipe(s, c)
+		}
+	}()
+	return f
+}
+
+func (f *tcpFreezer) port() string { return port(f.ln.Addr().String()) }
+
+func (f *tcpFreezer) freeze() { f.gen.Add(1) }
+
+// dohPings sets the HTTP/2 health check of DoH upstreams created afterwards.
+func dohPings(t *testing.T, after, timeout time.Duration) {
+	oldAfter, oldTimeout := dohPingAfter, dohPingTimeout
+	dohPingAfter, dohPingTimeout = after, timeout
+	t.Cleanup(func() { dohPingAfter, dohPingTimeout = oldAfter, oldTimeout })
+}
+
+// newFrozenDoH is a DoH upstream that reaches srv through a tcpFreezer.
+func newFrozenDoH(t *testing.T, srv *httptest.Server, timeout time.Duration) (Upstream, *tcpFreezer) {
+	t.Helper()
+	f := newTCPFreezer(t, srv.Listener.Addr().String())
+	up, err := New("https://127.0.0.1:"+f.port()+"/dns-query", Options{Timeout: timeout})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = up.Close() })
+	if _, err := up.Exchange(context.Background(), query("a.example", dns.TypeA)); err != nil {
+		t.Fatal(err)
+	}
+	return up, f
+}
+
+func TestDoHSilentlyDeadConnectionIsReplaced(t *testing.T) {
+	dohPings(t, time.Hour, time.Hour) // only the timed-out request may notice it
+	srv := newDoHServer(t, "192.0.2.36")
+	up, f := newFrozenDoH(t, srv.Server, 600*time.Millisecond)
+
+	f.freeze()
+	if _, err := up.Exchange(context.Background(), query("b.example", dns.TypeA)); err == nil || !strings.Contains(err.Error(), "Zeitüberschreitung") {
+		t.Fatalf("err = %v, want Zeitüberschreitung", err)
+	}
+	start := time.Now()
+	resp, err := up.Exchange(context.Background(), query("c.example", dns.TypeA))
+	if err != nil || firstA(t, resp) != "192.0.2.36" {
+		t.Fatalf("next query must use a fresh connection: resp %v err %v", resp, err)
+	}
+	if d := time.Since(start); d > 500*time.Millisecond {
+		t.Fatalf("next query took %v", d)
+	}
+	if n := f.accepts.Load(); n != 2 {
+		t.Fatalf("connections = %d, want 2", n)
+	}
+}
+
+// Many queries in flight keep the dead connection busy; it is still replaced after the
+// first of them timed out.
+func TestDoHSilentlyDeadConnectionParallel(t *testing.T) {
+	dohPings(t, time.Hour, time.Hour)
+	srv := newDoHServer(t, "192.0.2.36")
+	up, f := newFrozenDoH(t, srv.Server, 600*time.Millisecond)
+
+	f.freeze()
+	start := time.Now()
+	var answered atomic.Bool
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() {
+			for !answered.Load() && time.Since(start) < 10*time.Second {
+				if _, err := up.Exchange(context.Background(), query("b.example", dns.TypeA)); err == nil {
+					answered.Store(true)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if d := time.Since(start); !answered.Load() || d > 2*time.Second {
+		t.Fatalf("answered %v after %v", answered.Load(), d)
+	}
+}
+
+// The HTTP/2 health check notices a dead idle connection before a query needs it, and
+// leaves a live one alone.
+func TestDoHDeadIdleConnectionIsPinged(t *testing.T) {
+	dohPings(t, 200*time.Millisecond, 300*time.Millisecond)
+	srv := newDoHServer(t, "192.0.2.36")
+	up, f := newFrozenDoH(t, srv.Server, 2*time.Second)
+
+	time.Sleep(time.Second) // several pings, all answered
+	if _, err := up.Exchange(context.Background(), query("b.example", dns.TypeA)); err != nil || f.accepts.Load() != 1 {
+		t.Fatalf("live connection: err %v, connections %d", err, f.accepts.Load())
+	}
+	f.freeze()
+	time.Sleep(time.Second)
+	start := time.Now()
+	if _, err := up.Exchange(context.Background(), query("c.example", dns.TypeA)); err != nil {
+		t.Fatalf("first query after the connection died: %v", err)
+	}
+	if d := time.Since(start); d > 500*time.Millisecond || f.accepts.Load() != 2 {
+		t.Fatalf("took %v, connections %d", d, f.accepts.Load())
+	}
+}
+
+func TestDoHSlowQueryKeepsLiveConnection(t *testing.T) {
+	dohPings(t, time.Hour, time.Hour)
+	srv := httptest.NewUnstartedServer(dohAnswer(&dohRecord{}, func(w http.ResponseWriter, q *dns.Msg) {
+		if strings.HasPrefix(q.Question[0].Name, "slow.") {
+			time.Sleep(1500 * time.Millisecond)
+		}
+		writeDNS(w, replyA(q, "192.0.2.37"))
+	}))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	useRoots(t, srv.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs)
+	up, f := newFrozenDoH(t, srv, 600*time.Millisecond)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := up.Exchange(context.Background(), query("slow.example", dns.TypeA))
+		done <- err
+	}()
+	// Other queries are answered on the same connection while the slow one waits.
+	for waiting := true; waiting; {
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Fatal("slow query did not time out")
+			}
+			waiting = false
+		case <-time.After(50 * time.Millisecond):
+			if _, err := up.Exchange(context.Background(), query("b.example", dns.TypeA)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := up.Exchange(context.Background(), query("c.example", dns.TypeA)); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.accepts.Load(); n != 1 {
+		t.Fatalf("live connection dropped after one slow query: connections = %d", n)
+	}
+}
+
+// DoT keeps up to four idle connections. When one of them turned out dead, the others are
+// as old and are dropped too: only one query fails.
+func TestDoTSilentlyDeadConnectionsAreReplaced(t *testing.T) {
+	cert, pool := selfSigned(t, "dns.test")
+	useRoots(t, pool)
+	srv := newTLSServer(t, cert, slowHandler(100*time.Millisecond, answerA("192.0.2.38", 60)), 0)
+	boot := bootstrapServer(t, 300)
+	f := newTCPFreezer(t, srv.addr)
+	up, err := New("tls://dns.test:"+f.port(), Options{Timeout: 600 * time.Millisecond, Bootstrap: []string{boot.addr}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			if _, err := up.Exchange(context.Background(), query("a.example", dns.TypeA)); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if n := up.(*dotUpstream).idleCount(); n != 3 {
+		t.Fatalf("idle connections = %d, want 3", n)
+	}
+
+	f.freeze()
+	if _, err := up.Exchange(context.Background(), query("b.example", dns.TypeA)); err == nil {
+		t.Fatal("exchange on a dead connection succeeded")
+	}
+	start := time.Now()
+	resp, err := up.Exchange(context.Background(), query("c.example", dns.TypeA))
+	if err != nil || firstA(t, resp) != "192.0.2.38" {
+		t.Fatalf("next query must use a fresh connection: resp %v err %v", resp, err)
+	}
+	if d := time.Since(start); d > 500*time.Millisecond {
+		t.Fatalf("next query took %v", d)
+	}
+	if n := f.accepts.Load(); n != 4 {
+		t.Fatalf("connections = %d, want 4", n)
 	}
 }
 
