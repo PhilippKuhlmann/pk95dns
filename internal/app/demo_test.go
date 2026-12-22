@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -86,7 +87,26 @@ type demoRun struct {
 	done   chan error
 }
 
+// startDemo runs the demo on a free port. freePort releases the port before Run binds it,
+// so a test of another package running at the same time may take it in between: the run
+// counts as started only when this server answers (its security headers), and a run that
+// could not bind is tried again on another port.
 func startDemo(t *testing.T, cfg Config) *demoRun {
+	t.Helper()
+	for attempt := 1; ; attempt++ {
+		r, err := tryStartDemo(t, cfg)
+		if err == nil {
+			t.Cleanup(func() { r.stop() })
+			return r
+		}
+		if attempt == 5 {
+			t.Fatal(err)
+		}
+		t.Logf("demo start, attempt %d: %v", attempt, err)
+	}
+}
+
+func tryStartDemo(t *testing.T, cfg Config) (*demoRun, error) {
 	t.Helper()
 	cfg.Listen = freePort(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -96,23 +116,24 @@ func startDemo(t *testing.T, cfg Config) *demoRun {
 	go func() { r.done <- Run(ctx, cfg) }()
 	deadline := time.Now().Add(60 * time.Second)
 	for {
-		resp, err := http.Get(r.base + "/core/health")
-		if err == nil {
-			resp.Body.Close()
-			break
-		}
 		select {
 		case err := <-r.done:
-			t.Fatalf("Run ended: %v", err)
+			cancel()
+			return nil, fmt.Errorf("Run ended: %v", err)
 		default:
 		}
+		if resp, err := http.Get(r.base + "/core/health"); err == nil {
+			resp.Body.Close()
+			if resp.Header.Get("X-Frame-Options") == "DENY" && strings.Contains(resp.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+				return r, nil
+			}
+		}
 		if time.Now().After(deadline) {
+			r.stop()
 			t.Fatal("demo did not start")
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Cleanup(func() { r.stop() })
-	return r
 }
 
 func (r *demoRun) stop() {

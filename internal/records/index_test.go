@@ -297,8 +297,14 @@ func TestSingleRecords(t *testing.T) {
 		// The most specific wildcard wins, exact beats wildcard.
 		{qname: "a.b.lan", qtype: dns.TypeA, found: true, answer: []string{"a.b.lan. 60 A 192.168.1.2"}},
 		{qname: "z.a.b.lan", qtype: dns.TypeA, found: true, answer: []string{"z.a.b.lan. 60 A 192.168.1.2"}},
+		// HTTPS of a name with an address of its own: empty too, so a browser does not get
+		// the public address from the upstream's address hints (ipv4hint, ipv6hint).
+		{qname: "nas.lan", qtype: dns.TypeHTTPS, found: true},
+		{qname: "x.lan", qtype: dns.TypeHTTPS, found: true},
+		{qname: "nas.lan", qtype: dns.TypeMX, found: false},
 		// Other types of a single record name are not ours: they go upstream.
 		{qname: "exact.b.lan", qtype: dns.TypeA, found: false},
+		{qname: "exact.b.lan", qtype: dns.TypeHTTPS, found: false},
 		// "*.lan" matches names below lan only.
 		{qname: "lan", qtype: dns.TypeA, found: false},
 		{qname: "tv.lan", qtype: dns.TypeA, found: true, answer: []string{"tv.lan. 60 CNAME nas.lan."}, target: "nas.lan"},

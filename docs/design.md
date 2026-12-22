@@ -82,8 +82,9 @@ Blocked answers: `null_ip` → A `0.0.0.0` / AAAA `::`, other types empty NOERRO
 a synthetic SOA in the authority section (TTL `blocked_ttl`); `refused` → REFUSED; `custom_ip` → the configured
 address for its family, other types/families empty NOERROR.
 
-Responses keep the client's EDNS0 UDP size; answers bigger than the UDP size are truncated (TC bit) so the
-client retries over TCP. The upstream request uses a fresh ID and a copy of the question; DO bit when `dnssec`.
+UDP answers fit the client's EDNS0 size, but never more than 1232 bytes (512 without EDNS0); bigger answers are
+truncated (TC bit) so the client retries over TCP. Bigger UDP packets would be fragmented, and fragments often
+get lost on the way. The upstream request uses a fresh ID and a copy of the question; DO bit when `dnssec`.
 
 ## Local zones and records
 
@@ -110,7 +111,7 @@ exactly the asked name always wins; equal depth keeps the own data. Example: `*.
 `intern.example.de` to it instead of answering NXDOMAIN.
 
 **Single records** (no zone covers the name): exact name beats the most specific `*.` wildcard; matching type →
-answer; CNAME → chase like above; A/AAAA asked and the name has only the other address family → empty NOERROR
+answer; CNAME → chase like above; A, AAAA or HTTPS asked and the name has address records but none of that type → empty NOERROR
 (no SOA, split horizon); any other type without records, or no records → continue
 with filtering/cache/upstream (as before).
 
@@ -317,7 +318,8 @@ transports, AAGUID, backup flags, name, created and last used),
 `<data>/lists/<id>.txt` so a restart does not need the network.
 
 Query log: entries are buffered and written in batches (every second or 500 entries); retention
-`querylog_hours`, pruned every 10 minutes. `anonymize_ip` stores IPv4 with the last octet 0 and IPv6 /48.
+`querylog_hours`, pruned every 10 minutes; at most 2 000 000 entries are kept (about 290 bytes each with the indexes,
+so about 600 MB), the oldest go first. `anonymize_ip` stores IPv4 with the last octet 0 and IPv6 /48.
 Statistics: current hour in memory, flushed every minute (upsert) and on shutdown; retention `stats_days`.
 
 ## Events to Core

@@ -17,6 +17,11 @@ import (
 const (
 	bufferSize = 10000 // entries waiting for the next write
 	batchSize  = 500   // a full batch is written right away
+
+	// defaultMaxEntries caps the stored log besides its age (QuerylogHours): about 290 bytes
+	// per entry with the indexes, so at most about 600 MB. It keeps the default 7 days for
+	// up to about 285 000 queries a day; busier networks keep less time.
+	defaultMaxEntries = 2_000_000
 )
 
 // Writer is safe for concurrent use.
@@ -27,6 +32,7 @@ type Writer struct {
 	flushEvery time.Duration
 	pruneEvery time.Duration
 	now        func() time.Time
+	maxEntries int64
 
 	mu  sync.Mutex
 	buf []store.Query
@@ -46,6 +52,7 @@ func NewWriter(st *store.Store) *Writer {
 		flushEvery: time.Second,
 		pruneEvery: 10 * time.Minute,
 		now:        time.Now,
+		maxEntries: defaultMaxEntries,
 		buf:        make([]store.Query, 0, batchSize),
 		wake:       make(chan struct{}, 1),
 	}
@@ -75,7 +82,7 @@ func (w *Writer) Add(q store.Query) {
 }
 
 // Run writes batches until ctx is done (then flushes the rest) and prunes entries older
-// than settings().QuerylogHours every 10 minutes. Entries are discarded while
+// than settings().QuerylogHours, and the oldest beyond 2 000 000 entries, every 10 minutes. Entries are discarded while
 // settings().QuerylogEnabled is false. When settings().AnonymizeIP is set, client IPs
 // are anonymized before they are written (Anonymize is idempotent).
 func (w *Writer) Run(ctx context.Context, settings func() config.Settings) {
@@ -121,12 +128,19 @@ func (w *Writer) refresh() {
 
 func (w *Writer) prune() {
 	cfg, ok := w.currentSettings()
-	if !ok || cfg.QuerylogHours <= 0 {
+	if !ok {
 		return
 	}
-	before := w.now().Add(-time.Duration(cfg.QuerylogHours) * time.Hour).UnixMilli()
-	if _, err := w.st.PruneQueries(before); err != nil {
-		slog.Warn("querylog: prune failed", "error", err)
+	if cfg.QuerylogHours > 0 {
+		before := w.now().Add(-time.Duration(cfg.QuerylogHours) * time.Hour).UnixMilli()
+		if _, err := w.st.PruneQueries(before); err != nil {
+			slog.Warn("querylog: prune failed", "error", err)
+		}
+	}
+	if n, err := w.st.TrimQueries(w.maxEntries); err != nil {
+		slog.Warn("querylog: trim failed", "error", err)
+	} else if n > 0 {
+		slog.Info("Abfrageprotokoll voll, älteste Einträge entfernt", "removed", n, "max_entries", w.maxEntries)
 	}
 }
 

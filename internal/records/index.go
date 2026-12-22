@@ -466,17 +466,18 @@ func (ix *Index) lookup(qn, owner string, qtype uint16, extra bool) Result {
 	ix.answer(&res, nil, n, false, owner, qtype, extra)
 	if len(res.Answer) == 0 && !hasAddress(n, qtype) {
 		// A single record only overrides what it defines: other types (MX, TXT, …) of the
-		// name still come from the upstream. Only the other address family stays empty, so
-		// a client never gets the public IPv6 next to a local IPv4 (split horizon).
+		// name still come from the upstream. Only the other address family and HTTPS stay
+		// empty, so a client never gets the public IPv6 next to a local IPv4, nor the public
+		// address from the hints of an HTTPS record (split horizon).
 		return Result{}
 	}
 	return res
 }
 
-// hasAddress reports whether qtype is A or AAAA and the node has an address record of
-// either family.
+// hasAddress reports whether qtype is A, AAAA or HTTPS and the node has an address record
+// of either family.
 func hasAddress(n *node, qtype uint16) bool {
-	if qtype != dns.TypeA && qtype != dns.TypeAAAA {
+	if qtype != dns.TypeA && qtype != dns.TypeAAAA && qtype != dns.TypeHTTPS {
 		return false
 	}
 	for _, rr := range n.rrs {

@@ -1021,3 +1021,55 @@ func TestSplitTops(t *testing.T) {
 		t.Fatalf("top_countries_blocked %v", got)
 	}
 }
+
+// A restart within an hour continues that hour: the counts from before the restart stay
+// in the summary and in the store, also after the next flush.
+func TestRestartKeepsCurrentHour(t *testing.T) {
+	r, st, c := newTest(t)
+	for range 100 {
+		r.Record(Event{TS: c.now(), Client: "192.0.2.1", Name: "a.example", Status: "ok", Upstream: "192.0.2.53"})
+	}
+	r.Record(Event{TS: c.now(), Client: "192.0.2.2", Name: "ads.example", Status: "blocked"})
+	if err := r.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	restart := func() *Recorder {
+		r := New(st)
+		r.loc, r.now = time.UTC, c.now
+		if err := r.Resume(); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+
+	c.add(5 * time.Minute)
+	r2 := restart()
+	if s := summary(t, r2, 24, c.now()); s.Totals.Queries != 101 || s.Totals.Blocked != 1 {
+		t.Fatalf("after the restart: %+v", s.Totals)
+	}
+	r2.Record(Event{TS: c.now(), Client: "192.0.2.1", Name: "a.example", Status: "ok", Upstream: "192.0.2.53"})
+	if err := r2.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	s := summary(t, restart(), 24, c.now())
+	if s.Totals.Queries != 102 || s.Totals.Blocked != 1 || len(s.TopDomains) == 0 || s.TopDomains[0].Count != 101 ||
+		len(s.TopBlocked) != 1 || len(s.TopClients) != 2 || s.TopClients[0].Count != 101 {
+		t.Fatalf("stored after the next flush: %+v %+v %+v %+v", s.Totals, s.TopDomains, s.TopBlocked, s.TopClients)
+	}
+
+	// The previous hour is complete in the store; a late event for an older hour after a
+	// restart must not replace it either.
+	hour := baseHour()
+	c.set(time.Unix(hour+hourSec+2*60, 0))
+	r3 := restart()
+	r3.Record(Event{TS: time.Unix(hour-hourSec, 0), Name: "late.example", Status: "ok"})
+	r3.Record(Event{TS: c.now(), Name: "b.example", Status: "ok"})
+	c.add(10 * time.Minute)
+	if err := r3.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	hs, _ := st.LoadHours(hour-hourSec, hour+2*hourSec)
+	if len(hs) != 2 || hs[0].Hour != hour || hs[0].Queries != 103 || hs[1].Queries != 1 {
+		t.Fatalf("stored hours: %+v", hs)
+	}
+}

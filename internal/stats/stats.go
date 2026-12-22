@@ -271,6 +271,60 @@ func New(st *store.Store) *Recorder {
 	}
 }
 
+// Resume loads the stored current and previous hour into memory. Call it once after New,
+// before the first Record: a restart within an hour then continues that hour instead of
+// replacing it in the store with only the events after the restart. Older hours are
+// complete in the store; late events for them count into the oldest loaded hour.
+func (r *Recorder) Resume() error {
+	cur := hourOf(r.now().Unix())
+	from := cur - hourSec
+	hours, err := r.st.LoadHours(from, cur+hourSec)
+	if err != nil {
+		return err
+	}
+	tops := map[int64][]store.TopEntry{}
+	for _, h := range hours {
+		for _, kind := range allKinds {
+			entries, err := r.st.LoadTop(kind, h.Hour, h.Hour+hourSec, 0)
+			if err != nil {
+				return err
+			}
+			for _, e := range entries {
+				e.Kind = kind
+				tops[h.Hour] = append(tops[h.Hour], e)
+			}
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, h := range hours {
+		b := r.buckets[h.Hour]
+		if b == nil {
+			b = newBucket(h.Hour)
+			r.buckets[h.Hour] = b
+		}
+		b.version++
+		t := &b.totals
+		t.Queries += h.Queries
+		t.Blocked += h.Blocked
+		t.Cached += h.Cached
+		t.SafeSearch += h.SafeSearch
+		t.Services += h.Services
+		t.Local += h.Local
+		t.CountryBlocked += h.CountryBlocked
+		t.CountryUnknown += h.CountryUnknown
+		t.UnknownBlocked += h.UnknownBlocked
+		t.ElapsedMS += h.ElapsedMS
+		for _, e := range tops[h.Hour] {
+			b.addN(e.Kind, e.Key, e.Count, e.Sum, e.Last*1000)
+		}
+	}
+	if from-hourSec > r.dropped {
+		r.dropped = from - hourSec
+	}
+	return nil
+}
+
 // hourOf returns the start of the UTC hour of unix seconds sec.
 func hourOf(sec int64) int64 {
 	return sec - ((sec%hourSec)+hourSec)%hourSec

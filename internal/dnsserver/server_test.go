@@ -254,7 +254,10 @@ func TestTruncation(t *testing.T) {
 	}{
 		{"udp no OPT", nil, true, 512, false},
 		{"udp 1232", []queryOpt{withEDNS(1232, false)}, true, 1232, false},
-		{"udp 4096", []queryOpt{withEDNS(4096, false)}, false, 4096, true},
+		// Larger client buffers are capped at 1232 bytes (DNS Flag Day 2020): bigger UDP
+		// answers get fragmented and often lost; the client asks again over TCP.
+		{"udp 4096", []queryOpt{withEDNS(4096, false)}, true, 1232, false},
+		{"udp 65000", []queryOpt{withEDNS(65000, false)}, true, 1232, false},
 		{"tcp", []queryOpt{overTCP("192.168.1.20")}, false, 65535, true},
 		{"tcp with small OPT", []queryOpt{overTCP("192.168.1.20"), withEDNS(512, false)}, false, 65535, true},
 	}

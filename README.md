@@ -61,7 +61,7 @@ Teil von PK95 – läuft eigenständig oder unter [PK95 Core](https://github.com
 Ausprobieren ohne Installation, mit den Beispieldaten der Muster GmbH aus der Demo von PK95 Core:
 
 ```sh
-docker run --rm -p 8053:8053 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-dns:1.10.0
+docker run --rm -p 8053:8053 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-dns:1.10.1
 ```
 
 Dann `http://localhost:8053` öffnen und als `demo` mit dem Passwort `pk95-demo-2026` anmelden. Die Demo belegt
@@ -131,7 +131,7 @@ aus der [Demo](#demo), daher der Demo-Hinweis über jeder Seite.
 ```yaml
 services:
   dns:
-    image: ghcr.io/philippkuhlmann/pk95-dns:1.10.0
+    image: ghcr.io/philippkuhlmann/pk95-dns:1.10.1
     container_name: pk95-dns
     restart: unless-stopped
     network_mode: host            # Port 53 und 8053 des Hosts, echte Client-Adressen
@@ -152,7 +152,7 @@ docker compose up -d
 docker compose exec dns cat /var/lib/pk95dns/initial-admin-password
 ```
 
-Dann `http://<server>:8053` öffnen, als `admin` mit dem Startpasswort anmelden (es steht auch einmal im Log)
+Dann `http://<server>:8053` öffnen, als `admin` mit dem Startpasswort anmelden (das Log nennt beim ersten Start die Datei)
 und unter **Einstellungen** ein eigenes Passwort setzen, mindestens 12 Zeichen; die Datei mit dem Startpasswort
 verschwindet danach. Anschließend die IP des Servers im Router als DNS-Server eintragen, siehe
 [`docs/operations.md`](docs/operations.md#router-einrichten).

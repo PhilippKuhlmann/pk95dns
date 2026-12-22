@@ -31,7 +31,7 @@ lasts 30 days, cookie with `Max-Age` and the same expiry on the server. Without 
 Core's `SESSION_LIFETIME` of 120 minutes). Sessions are stored in the database `pk95dns.db` in the data
 volume (mode 0600) as the SHA-256 of the cookie, never the cookie itself, so they survive a restart of the
 container (the nightly auto-update); expired ones are deleted hourly. On first start the account `admin` gets a random password,
-written to `<data dir>/initial-admin-password` (0600) and logged once. The file is removed after
+written to `<data dir>/initial-admin-password` (0600); the log names the file, never the password. The file is removed after
 the first password change.
 
 | Route | Body | Answer |
@@ -324,7 +324,8 @@ and never blocked by lists. There are two kinds (docs/design.md → Local zones 
   or NODATA with SOA); nothing of the zone goes to an upstream.
 - **Single records** (no zone): answered before the upstream without AA bit; other names, and other types of the same
   name (MX, TXT, …), still go upstream. Exception: a name with an A or AAAA single record answers the other address
-  family with an empty NOERROR (no SOA), so clients never get a public IPv6 next to a local IPv4.
+  family and HTTPS (type 65) with an empty NOERROR (no SOA), so clients never get a public IPv6 next to a local
+  IPv4, nor the public address from the hints of an upstream HTTPS record.
 
 ### Zones
 
@@ -535,7 +536,7 @@ object (`422` on invalid values, nothing is saved then). `blocked_services` and 
 | `disable_ipv6` | answer `AAAA` with an empty NOERROR |
 | `allowed_clients` | IPs/CIDRs (max 200) that may query; empty = everyone (open resolver!) |
 | `disallowed_clients` | IPs/CIDRs (max 200), always refused |
-| `querylog_hours` | 1–2160; `stats_days` 1–90; `lists_update_hours` 0 (off), 1–168 |
+| `querylog_hours` | 1–2160 (the log keeps at most 2 000 000 entries in any case, the newest); `stats_days` 1–90; `lists_update_hours` 0 (off), 1–168 |
 
 Upstream address forms (`upstreams`, `fallback`, `private_upstreams`, `conditional[].upstream`):
 

@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -367,6 +369,37 @@ func TestNewAppStandalone(t *testing.T) {
 	}
 	if a.router.Load() == nil {
 		t.Error("no router")
+	}
+}
+
+// The first password is in the file (0600) only: the log says where, never the password,
+// since logs are often collected and kept elsewhere.
+func TestInitialPasswordNotLogged(t *testing.T) {
+	var logs bytes.Buffer
+	var mu sync.Mutex
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(lockedWriter{&mu, &logs}, nil)))
+	defer slog.SetDefault(old)
+
+	cfg := testConfig(t, false)
+	a, err := newApp(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.st.Close()
+	file := api.InitialPasswordFile(cfg.DataDir)
+	pw, err := os.ReadFile(file)
+	if err != nil || len(strings.TrimSpace(string(pw))) < 12 {
+		t.Fatalf("initial password file: %q %v", pw, err)
+	}
+	mu.Lock()
+	out := logs.String()
+	mu.Unlock()
+	if strings.Contains(out, strings.TrimSpace(string(pw))) {
+		t.Errorf("password in the log: %s", out)
+	}
+	if !strings.Contains(out, file) {
+		t.Errorf("log does not name the file: %s", out)
 	}
 }
 

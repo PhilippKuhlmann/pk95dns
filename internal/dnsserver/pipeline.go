@@ -427,7 +427,9 @@ func finish(req, resp *dns.Msg, tcp, aa bool) {
 			opt.SetDo()
 		}
 		resp.Extra = append(resp.Extra, opt)
-		size = max(int(clientOpt.UDPSize()), dns.MinMsgSize)
+		// Never more than we announce ourselves: bigger UDP answers are fragmented, and
+		// fragments often get lost on the way; the TC bit makes the client ask over TCP.
+		size = echo
 	} else if resp.Rcode > 0xF {
 		// Extended rcodes need an OPT record the client did not send.
 		resp.Rcode = dns.RcodeServerFailure
