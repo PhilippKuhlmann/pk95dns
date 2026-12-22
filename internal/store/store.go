@@ -623,6 +623,36 @@ func (s *Store) PruneQueries(before int64) (int64, error) {
 	}
 }
 
+// TrimQueries removes the oldest entries so that at most keep remain; returns the number
+// removed. IDs grow by one per entry and only the oldest are ever deleted (or all), so the
+// entries to remove are those with id <= MAX(id) - keep: two index lookups, no count.
+func (s *Store) TrimQueries(keep int64) (int64, error) {
+	var maxID sql.NullInt64
+	if err := s.DB.QueryRow(`SELECT MAX(id) FROM queries`).Scan(&maxID); err != nil || !maxID.Valid {
+		return 0, err
+	}
+	upTo := maxID.Int64 - keep
+	if upTo <= 0 {
+		return 0, nil
+	}
+	var total int64
+	for {
+		res, err := s.DB.Exec(`DELETE FROM queries WHERE id IN (SELECT id FROM queries WHERE id <= ? LIMIT ?)`,
+			upTo, pruneChunk)
+		if err != nil {
+			return total, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return total, err
+		}
+		total += n
+		if n < pruneChunk {
+			return total, nil
+		}
+	}
+}
+
 // HourStats are the totals of one UTC hour. Hour is unix SECONDS of the hour start.
 type HourStats struct {
 	Hour       int64

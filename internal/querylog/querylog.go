@@ -4,8 +4,11 @@ package querylog
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/netip"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,7 +20,28 @@ import (
 const (
 	bufferSize = 10000 // entries waiting for the next write
 	batchSize  = 500   // a full batch is written right away
+
+	// DefaultMaxEntries caps the stored log besides its age (QuerylogHours), so that a
+	// flood of queries cannot fill the disk: about 290 bytes per entry with the indexes,
+	// so about 2.9 GB. A normal log with a long retention stays far below it; only then do
+	// the oldest entries go earlier than the retention says. PK95DNS_QUERYLOG_MAX_ENTRIES
+	// changes it, 0 switches it off.
+	DefaultMaxEntries = 10_000_000
 )
+
+// ParseMaxEntries reads PK95DNS_QUERYLOG_MAX_ENTRIES: empty means DefaultMaxEntries, 0
+// means no limit.
+func ParseMaxEntries(raw string) (int64, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return DefaultMaxEntries, nil
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < 0 {
+		return DefaultMaxEntries, fmt.Errorf("keine Zahl ab 0: %q", raw)
+	}
+	return n, nil
+}
 
 // Writer is safe for concurrent use.
 type Writer struct {
@@ -27,6 +51,7 @@ type Writer struct {
 	flushEvery time.Duration
 	pruneEvery time.Duration
 	now        func() time.Time
+	maxEntries int64 // 0: no limit
 
 	mu  sync.Mutex
 	buf []store.Query
@@ -46,6 +71,7 @@ func NewWriter(st *store.Store) *Writer {
 		flushEvery: time.Second,
 		pruneEvery: 10 * time.Minute,
 		now:        time.Now,
+		maxEntries: DefaultMaxEntries,
 		buf:        make([]store.Query, 0, batchSize),
 		wake:       make(chan struct{}, 1),
 	}
@@ -74,8 +100,11 @@ func (w *Writer) Add(q store.Query) {
 	}
 }
 
+// SetMaxEntries sets the most entries kept (0: no limit). Call it before Run.
+func (w *Writer) SetMaxEntries(n int64) { w.maxEntries = n }
+
 // Run writes batches until ctx is done (then flushes the rest) and prunes entries older
-// than settings().QuerylogHours every 10 minutes. Entries are discarded while
+// than settings().QuerylogHours, and the oldest beyond the entry limit, every 10 minutes. Entries are discarded while
 // settings().QuerylogEnabled is false. When settings().AnonymizeIP is set, client IPs
 // are anonymized before they are written (Anonymize is idempotent).
 func (w *Writer) Run(ctx context.Context, settings func() config.Settings) {
@@ -121,12 +150,22 @@ func (w *Writer) refresh() {
 
 func (w *Writer) prune() {
 	cfg, ok := w.currentSettings()
-	if !ok || cfg.QuerylogHours <= 0 {
+	if !ok {
 		return
 	}
-	before := w.now().Add(-time.Duration(cfg.QuerylogHours) * time.Hour).UnixMilli()
-	if _, err := w.st.PruneQueries(before); err != nil {
-		slog.Warn("querylog: prune failed", "error", err)
+	if cfg.QuerylogHours > 0 {
+		before := w.now().Add(-time.Duration(cfg.QuerylogHours) * time.Hour).UnixMilli()
+		if _, err := w.st.PruneQueries(before); err != nil {
+			slog.Warn("querylog: prune failed", "error", err)
+		}
+	}
+	if w.maxEntries <= 0 {
+		return
+	}
+	if n, err := w.st.TrimQueries(w.maxEntries); err != nil {
+		slog.Warn("querylog: trim failed", "error", err)
+	} else if n > 0 {
+		slog.Info("Abfrageprotokoll voll, älteste Einträge entfernt", "removed", n, "max_entries", w.maxEntries)
 	}
 }
 

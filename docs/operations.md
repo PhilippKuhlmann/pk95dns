@@ -49,13 +49,21 @@ docker compose start dns
 
 Der Name des Volumes richtet sich nach dem Projektordner, `docker volume ls` zeigt ihn.
 
+## Größe des Abfrageprotokolls
+
+Das Abfrageprotokoll hält Einträge so lange, wie unter **Einstellungen → Log aufbewahren** eingestellt (Vorgabe
+7 Tage, höchstens 90). Damit eine Flut von Anfragen die Platte nicht füllt, behält es außerdem höchstens
+10 Millionen Einträge; ein Eintrag braucht etwa 290 Byte, das sind rund 2,9 GB. Ist die Grenze erreicht, gehen die
+ältesten Einträge früher, als die Aufbewahrung sagt, und das Log meldet es. Ein normales Heimnetz bleibt auch bei
+90 Tagen weit darunter. Ändern mit `PK95DNS_QUERYLOG_MAX_ENTRIES` (Zahl der Einträge), `0` schaltet die Grenze ab.
+
 ## Demo
 
 `PK95_DEMO=1` startet PK95 DNS mit den Beispieldaten der Muster GmbH (wie die Demo von PK95 Core), Anmeldung
 `demo` / `pk95-demo-2026`:
 
 ```sh
-docker run --rm -p 8053:8053 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-dns:1.10.0
+docker run --rm -p 8053:8053 -e PK95_DEMO=1 ghcr.io/philippkuhlmann/pk95-dns:1.10.2
 PK95_DEMO=1 PK95DNS_LISTEN=127.0.0.1:18053 go run .   # lokal, ohne root
 ```
 

@@ -2,6 +2,7 @@ package querylog
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -310,5 +311,59 @@ func TestConcurrentAddAndFlush(t *testing.T) {
 	stop()
 	if n := count(t, st); n != goroutines*per {
 		t.Fatalf("written %d, want %d (discarded %d)", n, goroutines*per, w.Discarded())
+	}
+}
+
+// Besides the age limit the log keeps at most maxEntries entries, the newest ones: a busy
+// network or a flooding client cannot fill the disk within the retention time.
+func TestPruneKeepsAtMostMaxEntries(t *testing.T) {
+	st := openStore(t)
+	now := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	var qs []store.Query
+	for i := range 25 {
+		qs = append(qs, store.Query{TS: now.Add(-time.Duration(25-i) * time.Minute).UnixMilli(), Name: fmt.Sprintf("q%d.example", i)})
+	}
+	if err := st.InsertQueries(qs); err != nil {
+		t.Fatal(err)
+	}
+	w := NewWriter(st)
+	w.maxEntries = 10
+	w.now = func() time.Time { return now }
+	w.flushEvery = time.Hour
+	startRun(t, w, newSettings(func(s *config.Settings) { s.QuerylogHours = 24 }))
+	waitFor(t, "trim", func() bool { return count(t, st) == 10 })
+	got, _ := st.Queries(store.QueryFilter{Limit: 100})
+	if got[0].Name != "q24.example" || got[len(got)-1].Name != "q15.example" {
+		t.Fatalf("kept %s … %s", got[0].Name, got[len(got)-1].Name)
+	}
+	if NewWriter(st).maxEntries != 10_000_000 {
+		t.Fatal("default limit changed: update the settings page, README and docs")
+	}
+
+	// 0 switches the limit off
+	if err := st.InsertQueries(qs); err != nil {
+		t.Fatal(err)
+	}
+	w2 := NewWriter(st)
+	w2.SetMaxEntries(0)
+	w2.now = func() time.Time { return now }
+	w2.settings.Store(new(func() config.Settings))
+	*w2.settings.Load() = newSettings(func(s *config.Settings) { s.QuerylogHours = 24 }).get
+	w2.prune()
+	if n := count(t, st); n != 35 {
+		t.Fatalf("without a limit: %d entries, want 35", n)
+	}
+}
+
+func TestParseMaxEntries(t *testing.T) {
+	for raw, want := range map[string]int64{"": 10_000_000, " 500000 ": 500_000, "0": 0} {
+		if n, err := ParseMaxEntries(raw); err != nil || n != want {
+			t.Errorf("%q: %d %v", raw, n, err)
+		}
+	}
+	for _, raw := range []string{"-1", "10GB", "1e6"} {
+		if n, err := ParseMaxEntries(raw); err == nil || n != 10_000_000 {
+			t.Errorf("%q: %d %v, want the default and an error", raw, n, err)
+		}
 	}
 }

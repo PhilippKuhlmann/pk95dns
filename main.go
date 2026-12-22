@@ -32,6 +32,8 @@ func main() {
 		TrustedProxies: os.Getenv("PK95_TRUSTED_PROXIES"),
 		// PK95DNS_GEOIP=off: no country database (no download, no country statistics or blocking)
 		NoGeoDownload: os.Getenv("PK95DNS_GEOIP") == "off",
+		// PK95DNS_QUERYLOG_MAX_ENTRIES: most query log entries kept (default 10000000, 0 = no limit)
+		QuerylogMaxEntries: os.Getenv("PK95DNS_QUERYLOG_MAX_ENTRIES"),
 		// PK95_DEMO=1 (true, yes, on): demo with sample data, no DNS port, nothing outgoing;
 		// ignored in Core mode
 		Demo: demo.Enabled(os.Getenv("PK95_DEMO")),

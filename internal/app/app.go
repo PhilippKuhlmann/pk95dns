@@ -48,6 +48,9 @@ type Config struct {
 	// NoGeoDownload: do not download the country database (PK95DNS_GEOIP=off; tests).
 	// An existing file is not loaded either; countries then stay unavailable.
 	NoGeoDownload bool
+	// QuerylogMaxEntries is PK95DNS_QUERYLOG_MAX_ENTRIES: the most query log entries kept
+	// ("" = querylog.DefaultMaxEntries, "0" = no limit).
+	QuerylogMaxEntries string
 	// Demo mode (PK95_DEMO=1, demo.go): sample data in a temporary directory, no DNS
 	// listener, nothing outgoing. Ignored in Core mode.
 	Demo bool
@@ -183,8 +186,9 @@ func (a *app) init() error {
 		}
 		file := api.InitialPasswordFile(cfg.DataDir)
 		if pw != "" {
-			slog.Warn("Erster Start: Konto „admin“ angelegt. Bitte nach der Anmeldung das Passwort ändern.",
-				"password", pw, "file", file)
+			// Only where it is, not the password: logs are often collected and kept elsewhere.
+			slog.Warn("Erster Start: Konto „admin“ angelegt. Das Startpasswort steht in der Datei; bitte nach der Anmeldung ein eigenes setzen.",
+				"file", file)
 		} else if _, err := os.Stat(file); err == nil {
 			slog.Info("Das Startpasswort für „admin“ steht noch in der Datei; sie verschwindet nach der ersten Passwortänderung.",
 				"file", file)
@@ -223,7 +227,15 @@ func (a *app) init() error {
 
 	a.cache = cache.New(s.CacheSize, s.CacheMinTTL, s.CacheMaxTTL)
 	a.qlog = querylog.NewWriter(a.st)
+	maxEntries, err := querylog.ParseMaxEntries(cfg.QuerylogMaxEntries)
+	if err != nil {
+		slog.Warn("PK95DNS_QUERYLOG_MAX_ENTRIES ungültig, nutze die Vorgabe", "error", err, "max_entries", maxEntries)
+	}
+	a.qlog.SetMaxEntries(maxEntries)
 	a.stats = stats.New(a.st)
+	if err := a.stats.Resume(); err != nil {
+		slog.Warn("Statistik der laufenden Stunde konnte nicht geladen werden", "error", err)
+	}
 	a.geo = &geo.DB{}
 	a.geoUpd = &geo.Updater{
 		DB:        a.geo,
