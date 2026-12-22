@@ -267,7 +267,7 @@
                             <div class="{{cls "field"}}">
                                 <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="s-qh">Log aufbewahren (Stunden)</label></div>
                                 <input id="s-qh" type="number" min="1" max="2160" x-model="s.querylog_hours" :class="inp('s.querylog_hours')" class="mt-1 w-full">
-                                <span class="{{cls "hilfe"}}">1 bis 2160 (90 Tage).</span>
+                                <span class="{{cls "hilfe"}}">1 bis 2160 (90 Tage). Wird das Log sehr groß (Vorgabe: 10 Millionen Einträge), gehen die ältesten früher.</span>
                                 {{template "fehler" "s.querylog_hours"}}
                             </div>
                             <div class="{{cls "field"}}">

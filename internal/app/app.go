@@ -48,6 +48,9 @@ type Config struct {
 	// NoGeoDownload: do not download the country database (PK95DNS_GEOIP=off; tests).
 	// An existing file is not loaded either; countries then stay unavailable.
 	NoGeoDownload bool
+	// QuerylogMaxEntries is PK95DNS_QUERYLOG_MAX_ENTRIES: the most query log entries kept
+	// ("" = querylog.DefaultMaxEntries, "0" = no limit).
+	QuerylogMaxEntries string
 	// Demo mode (PK95_DEMO=1, demo.go): sample data in a temporary directory, no DNS
 	// listener, nothing outgoing. Ignored in Core mode.
 	Demo bool
@@ -224,6 +227,11 @@ func (a *app) init() error {
 
 	a.cache = cache.New(s.CacheSize, s.CacheMinTTL, s.CacheMaxTTL)
 	a.qlog = querylog.NewWriter(a.st)
+	maxEntries, err := querylog.ParseMaxEntries(cfg.QuerylogMaxEntries)
+	if err != nil {
+		slog.Warn("PK95DNS_QUERYLOG_MAX_ENTRIES ungültig, nutze die Vorgabe", "error", err, "max_entries", maxEntries)
+	}
+	a.qlog.SetMaxEntries(maxEntries)
 	a.stats = stats.New(a.st)
 	if err := a.stats.Resume(); err != nil {
 		slog.Warn("Statistik der laufenden Stunde konnte nicht geladen werden", "error", err)

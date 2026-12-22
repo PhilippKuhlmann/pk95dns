@@ -336,7 +336,34 @@ func TestPruneKeepsAtMostMaxEntries(t *testing.T) {
 	if got[0].Name != "q24.example" || got[len(got)-1].Name != "q15.example" {
 		t.Fatalf("kept %s … %s", got[0].Name, got[len(got)-1].Name)
 	}
-	if NewWriter(st).maxEntries != 2_000_000 {
-		t.Fatal("default limit changed: update README and docs")
+	if NewWriter(st).maxEntries != 10_000_000 {
+		t.Fatal("default limit changed: update the settings page, README and docs")
+	}
+
+	// 0 switches the limit off
+	if err := st.InsertQueries(qs); err != nil {
+		t.Fatal(err)
+	}
+	w2 := NewWriter(st)
+	w2.SetMaxEntries(0)
+	w2.now = func() time.Time { return now }
+	w2.settings.Store(new(func() config.Settings))
+	*w2.settings.Load() = newSettings(func(s *config.Settings) { s.QuerylogHours = 24 }).get
+	w2.prune()
+	if n := count(t, st); n != 35 {
+		t.Fatalf("without a limit: %d entries, want 35", n)
+	}
+}
+
+func TestParseMaxEntries(t *testing.T) {
+	for raw, want := range map[string]int64{"": 10_000_000, " 500000 ": 500_000, "0": 0} {
+		if n, err := ParseMaxEntries(raw); err != nil || n != want {
+			t.Errorf("%q: %d %v", raw, n, err)
+		}
+	}
+	for _, raw := range []string{"-1", "10GB", "1e6"} {
+		if n, err := ParseMaxEntries(raw); err == nil || n != 10_000_000 {
+			t.Errorf("%q: %d %v, want the default and an error", raw, n, err)
+		}
 	}
 }

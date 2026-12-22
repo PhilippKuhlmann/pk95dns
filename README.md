@@ -187,6 +187,7 @@ verschwindet danach. Anschließend die IP des Servers im Router als DNS-Server e
 | `PK95DNS_DNS_LISTEN` | `:53` | DNS über UDP und TCP |
 | `PK95DNS_DATA_DIR` | `/var/lib/pk95dns` | Datenordner (Datenbank, Listenkopien, Länder-Datenbank, Startpasswort) |
 | `TZ` | – | Zeitzone für das Log und die Tagesbalken der 30-Tage-Statistik |
+| `PK95DNS_QUERYLOG_MAX_ENTRIES` | `10000000` | Höchstzahl der Einträge im Abfrageprotokoll (etwa 290 Byte je Eintrag, also rund 2,9 GB), damit eine Flut von Anfragen die Platte nicht füllt. Darüber gehen die ältesten Einträge früher, als die Aufbewahrung in den Einstellungen sagt. `0` schaltet die Grenze ab |
 | `PK95DNS_GEOIP` | – | `off`: keine Länder-Datenbank laden (keine Länderstatistik, keine Ländersperre) |
 | `PK95_UI_URL` | – | HTTPS-Adresse der Oberfläche hinter dem Reverse Proxy, etwa `https://dns.example.com`; schaltet Passkeys ein (zum Testen geht auch `http://localhost:<port>`) |
 | `PK95_TRUSTED_PROXIES` | – | Reverse Proxys vor der Oberfläche, deren `X-Forwarded-For` als Besucheradresse für die Sperre nach Fehlversuchen gilt, etwa `192.0.2.10`; IPs oder CIDRs mit Komma. Leer: Der Kopf wird nicht gelesen |

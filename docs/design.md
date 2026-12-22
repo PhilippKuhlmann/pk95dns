@@ -318,8 +318,9 @@ transports, AAGUID, backup flags, name, created and last used),
 `<data>/lists/<id>.txt` so a restart does not need the network.
 
 Query log: entries are buffered and written in batches (every second or 500 entries); retention
-`querylog_hours`, pruned every 10 minutes; at most 2 000 000 entries are kept (about 290 bytes each with the indexes,
-so about 600 MB), the oldest go first. `anonymize_ip` stores IPv4 with the last octet 0 and IPv6 /48.
+`querylog_hours`, pruned every 10 minutes. Against a flood filling the disk the log also keeps at most 10 000 000 entries
+(about 290 bytes each with the indexes, so about 2.9 GB; `PK95DNS_QUERYLOG_MAX_ENTRIES`, 0 = no limit); beyond
+that the oldest go earlier than the retention says. `anonymize_ip` stores IPv4 with the last octet 0 and IPv6 /48.
 Statistics: current hour in memory, flushed every minute (upsert) and on shutdown; retention `stats_days`.
 
 ## Events to Core

@@ -536,7 +536,7 @@ object (`422` on invalid values, nothing is saved then). `blocked_services` and 
 | `disable_ipv6` | answer `AAAA` with an empty NOERROR |
 | `allowed_clients` | IPs/CIDRs (max 200) that may query; empty = everyone (open resolver!) |
 | `disallowed_clients` | IPs/CIDRs (max 200), always refused |
-| `querylog_hours` | 1–2160 (the log keeps at most 2 000 000 entries in any case, the newest); `stats_days` 1–90; `lists_update_hours` 0 (off), 1–168 |
+| `querylog_hours` | 1–2160 (the log keeps at most 10 000 000 entries in any case, the newest; `PK95DNS_QUERYLOG_MAX_ENTRIES`); `stats_days` 1–90; `lists_update_hours` 0 (off), 1–168 |
 
 Upstream address forms (`upstreams`, `fallback`, `private_upstreams`, `conditional[].upstream`):
 
