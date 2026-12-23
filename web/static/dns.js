@@ -28,7 +28,8 @@
     // again in another tab, a refused write fetches the new CSRF token and is sent once more.
     async function api(path, { method = 'GET', body, again = false } = {}) {
         const headers = { Accept: 'application/json', 'X-CSRF-Token': csrf() };
-        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        // every write is JSON, also without a body (the API refuses other types with 415)
+        if (method !== 'GET') headers['Content-Type'] = 'application/json';
         let res;
         try {
             res = await fetch(path, { method, credentials: 'same-origin', headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -142,9 +143,10 @@
     function fail(e, form, map = (k) => k) {
         const fields = e?.status === 422 && e.data && typeof e.data === 'object' ? e.data.fields : null;
         if (form && fields && Object.keys(fields).length > 0) {
-            let shown = false;
-            for (const [k, v] of Object.entries(fields)) shown = fieldError(form, map(k), v) || shown;
-            if (shown) return;
+            const rest = Object.entries(fields).filter(([k, v]) => !fieldError(form, map(k), v)).map(([, v]) => v);
+            if (rest.length === 0) return;
+            toast('error', rest.join(' '));
+            return;
         }
         toast('error', e?.message || 'PK95 DNS antwortet nicht.');
     }
