@@ -244,7 +244,7 @@ func TestPasskeysOff(t *testing.T) {
 		// the page asks the server and shows the reason; the login page hides the button itself
 		w := e.do("GET", "/account", nil)
 		expect(t, w, 200)
-		if !strings.Contains(w.Body.String(), `x-data="pk95Passkeys"`) {
+		if !strings.Contains(w.Body.String(), `data-passkeys`) {
 			t.Errorf("%q: account page %s", in, w.Body)
 		}
 	}
@@ -627,12 +627,12 @@ func TestAccountNeedsSessionAndCSRF(t *testing.T) {
 			t.Errorf("login token: %s %s = %d", p.method, p.path, w.Code)
 		}
 	}
-	// the page: title, the kit's component, the user menu entry marked current
+	// the page: title, the passkey part (dns.js), the user menu entry marked current
 	w = e.do("GET", "/account", nil)
 	expect(t, w, 200)
 	body := w.Body.String()
-	for _, want := range []string{"<title>Passkeys · PK95 DNS</title>", `x-data="pk95Passkeys"`, "Passkey hinzufügen",
-		"Zur Sicherheit: aktuelles Passwort", `href="/account" class=`, `aria-current="page">`, "Passwort ändern"} {
+	for _, want := range []string{"<title>Passkeys · PK95 DNS</title>", `data-passkeys`, "Passkey hinzufügen",
+		"Zur Sicherheit: aktuelles Passwort", `href="/account" aria-current="page"`, "Passwort ändern"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("account page without %q", want)
 		}
@@ -756,7 +756,7 @@ func TestLoginPagePasskeyMarkup(t *testing.T) {
 	expect(t, w, 200)
 	body := w.Body.String()
 	for _, want := range []string{`autocomplete="username"`, `name="remember" value="1"`, "Angemeldet bleiben",
-		`x-data="pk95PasskeyLogin"`, "Mit Passkey anmelden", ">oder<"} {
+		`data-passkey-login hidden`, "Mit Passkey anmelden", ">oder<"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("login page without %q", want)
 		}

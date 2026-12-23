@@ -1,159 +1,166 @@
+{{/* Clients (Core: internal/modules/dnsserver/clients.templ). Behaviour: static/pages/clients.js. clientsPage */}}
 {{define "content"}}
-{{/* Core: app/Modules/Dns/Clients.php, resources/views/modules/dns/clients.blade.php */}}
-<div x-data="clients">
-    <div class="{{cls "page-head"}}">
-        <div class="flex min-w-0 flex-col">
-            <h1 class="{{cls "h1"}}">Clients</h1>
-            <div class="{{cls "sub"}}">Eigene Einstellungen für einzelne Geräte oder Netze. Die genaueste Angabe gewinnt: eine IP-Adresse vor dem kleinsten Netz.</div>
-        </div>
-        <div class="{{cls "actions"}}">
-            <button type="button" x-show="editing === null" class="{{cls "btn"}}" x-on:click="create('', '')">{{icon "plus" "h-4 w-4" "2.2"}}Client hinzufügen</button>
-        </div>
+{{- $d := .Data}}
+<div class="pk-stack" data-page data-clients>
+    <div class="pk-pagehead">
+        <div><h1>Clients</h1><p>Eigene Einstellungen für einzelne Geräte oder Netze. Die genaueste Angabe gewinnt: eine IP-Adresse vor dem kleinsten Netz.</p></div>
+        {{- if not $d.Error}}
+        <div class="pk-actions"><button type="button" class="pk-btn" data-client-new>{{icon "plus"}} Client hinzufügen</button></div>
+        {{- end}}
     </div>
+    {{- if $d.Error}}{{template "load-error" $d.Error}}{{else}}
 
-    {{template "load-error" "PK95 DNS antwortet nicht"}}
+    <section class="pk-panel pk-panel--flush" data-clients-panel>
+        <div class="pk-panel__head">
+            <h2 class="pk-panel__title">Eigene Clients</h2>
+            {{- if $d.Clients}}
+            <label class="pk-search">{{icon "search"}}<span class="pk-sr">Clients suchen</span><input class="pk-input" id="clients-search" type="search" name="search" value="{{$d.Search}}" placeholder="Name oder Adresse" autocomplete="off" spellcheck="false" data-pk-filter="#clients-table" data-clients-search></label>
+            {{- end}}
+        </div>
+        {{- if not $d.Clients}}
+        <div class="dns-pad"><div class="pk-empty">{{icon "user"}}<div><b>Noch keine Clients</b><p>Ohne eigene Clients gelten für alle Geräte die globalen Einstellungen. Lege einen Client an, um etwa auf dem Tablet der Kinder SafeSearch zu erzwingen oder TikTok zu sperren.</p></div><button type="button" class="pk-btn" data-client-new>{{icon "plus"}} Client hinzufügen</button></div></div>
+        {{- else}}
+        <div class="pk-tablewrap" data-clients-list>
+            <table class="pk-table pk-table--stack dns-clients-table" id="clients-table">
+                <thead>
+                    <tr>
+                        <th aria-sort="ascending"><button type="button">Name</button></th>
+                        <th><button type="button">Adressen</button></th>
+                        <th><button type="button">Filter</button></th>
+                        <th class="dns-col-800"><button type="button">SafeSearch</button></th>
+                        <th><button type="button">Dienste</button></th>
+                        <th><span class="pk-sr">Aktionen</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{- range $d.Clients}}
+                    <tr data-client="{{json .Client}}">
+                        <td class="dns-nowrap">{{.Name}}</td>
+                        <td data-label="Adressen" class="pk-mono dns-nowrap">{{range $i, $id := .IDs}}{{if $i}}<br>{{end}}{{$id}}{{end}}</td>
+                        <td data-label="Filter">{{if .UseGlobalSettings}}<span class="pk-muted">Global</span>{{else if .FilteringEnabled}}<span class="pk-state pk-state--green">An</span>{{else}}<span class="pk-state">Aus</span>{{end}}</td>
+                        <td data-label="SafeSearch" class="dns-col-800">{{if .UseGlobalSettings}}<span class="pk-muted">Global</span>{{else if .SafeSearch.Enabled}}<span class="pk-state pk-state--green">An</span>{{else}}<span class="pk-state">Aus</span>{{end}}</td>
+                        <td data-label="Dienste">{{if .UseGlobalServices}}<span class="pk-muted">Global</span>{{else if not .BlockedServices}}<span class="pk-muted">Keine blockiert</span>{{else}}{{.Services}}{{end}}</td>
+                        <td class="pk-table__act">
+                            <button type="button" class="pk-iconbtn" aria-label="{{.Name}} bearbeiten" data-pk-tip="Bearbeiten" data-client-edit>{{icon "pencil"}}</button>
+                            <button type="button" class="pk-iconbtn pk-iconbtn--red" aria-label="{{.Name}} löschen" data-pk-tip="Löschen" data-client-delete>{{icon "trash"}}</button>
+                        </td>
+                    </tr>
+                    {{- end}}
+                </tbody>
+            </table>
+        </div>
+        <div class="dns-pad" data-search-none hidden><div class="pk-empty">{{icon "search"}}<div><b>Kein Client passt dazu</b><p>Ändere den Suchbegriff oder zeige wieder alle.</p></div><button type="button" class="pk-btn pk-btn--plain" data-search-clear>Alle zeigen</button></div></div>
+        <div class="pk-panel__foot"><span role="status" data-search-count="{{clientsCount (len $d.Clients)}}">{{clientsCount (len $d.Clients)}}</span></div>
+        {{- end}}
+    </section>
 
-    <div x-on:pk95-close="cancel()" x-on:submit.prevent="save()">
-        <template x-if="editing !== null">
-            {{template "modal-start" "editing === 'new' ? 'Client hinzufügen' : 'Client bearbeiten'"}}
-                <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <div class="{{cls "field"}}">
-                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="c-name">Name</label></div>
-                        <input id="c-name" type="text" maxlength="80" x-model="form.name" placeholder="Kinder-Tablet" :class="inp('form.name')" class="mt-1 w-full">
-                        {{template "fehler" "form.name"}}
+    <section class="pk-panel pk-panel--flush" data-recent-panel>
+        <div class="pk-panel__head">
+            <div><h2 class="pk-panel__title">Zuletzt gesehen</h2><p class="pk-muted">Geräte, die in den letzten 24 Stunden gefragt haben.</p></div>
+            {{- if $d.Recent}}
+            <label class="pk-search">{{icon "search"}}<span class="pk-sr">Geräte suchen</span><input class="pk-input" id="recent-search" type="search" name="seen" value="{{$d.Seen}}" placeholder="Adresse oder Hostname" autocomplete="off" spellcheck="false" data-pk-filter="#recent-table" data-clients-search></label>
+            {{- end}}
+        </div>
+        {{- if not $d.Recent}}
+        <div class="dns-pad"><div class="pk-empty">{{icon "signal"}}<div><b>Noch keine Anfragen</b><p>In den letzten 24 Stunden hat kein Gerät gefragt. Trage die Adresse dieses Servers als DNS-Server im Router oder auf den Geräten ein, dann erscheinen sie hier.</p></div></div></div>
+        {{- else}}
+        <div class="pk-tablewrap">
+            <table class="pk-table pk-table--stack dns-clients-table" id="recent-table">
+                <thead>
+                    <tr>
+                        <th><button type="button">Adresse</button></th>
+                        <th><button type="button">Hostname</button></th>
+                        <th class="pk-table__num" aria-sort="descending"><button type="button">Anfragen</button></th>
+                        <th class="pk-table__num dns-col-800"><button type="button">Blockiert</button></th>
+                        <th class="dns-col-1280"><button type="button">Zuletzt</button></th>
+                        <th><span class="pk-sr">Aktionen</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{- range $d.Recent}}
+                    <tr>
+                        <td class="pk-mono dns-nowrap">{{.IP}}</td>
+                        <td data-label="Hostname" class="dns-break">{{if .Hostname}}{{.Hostname}}{{else}}<span class="pk-muted">–</span>{{end}}</td>
+                        <td data-label="Anfragen" class="pk-table__num" data-value="{{.Queries}}">{{num .Queries}}</td>
+                        <td data-label="Blockiert" class="pk-table__num dns-col-800" data-value="{{.Blocked}}">{{num .Blocked}}</td>
+                        <td data-label="Zuletzt" class="dns-col-1280" data-value="{{.LastSeen}}"><span data-pk-tip="{{dateTime .LastSeen}}">{{clientsClock .LastSeen}}</span></td>
+                        <td class="pk-table__act">
+                            {{- if .ClientID}}<span class="pk-tag" data-pk-tip="Gehört zum Client {{.Name}}">{{.Name}}</span>
+                            {{- else}}<button type="button" class="pk-iconbtn" aria-label="{{.IP}} als Client anlegen" data-pk-tip="Als Client anlegen" data-client-new data-ip="{{.IP}}" data-name="{{clientsShort .Hostname}}">{{icon "plus"}}</button>{{end -}}
+                        </td>
+                    </tr>
+                    {{- end}}
+                </tbody>
+            </table>
+        </div>
+        <div class="dns-pad" data-search-none hidden><div class="pk-empty">{{icon "search"}}<div><b>Kein Gerät passt dazu</b><p>Ändere den Suchbegriff oder zeige wieder alle.</p></div><button type="button" class="pk-btn pk-btn--plain" data-search-clear>Alle zeigen</button></div></div>
+        <div class="pk-panel__foot"><span role="status" data-search-count="{{clientsDevices (len $d.Recent)}}">{{clientsDevices (len $d.Recent)}}</span></div>
+        {{- end}}
+    </section>
+
+    <dialog class="pk-dialog pk-dialog--wide" id="client-dialog" aria-labelledby="client-dialog-title" data-client-dialog>
+        <div class="pk-dialog__head">
+            <h2 class="pk-dialog__title" id="client-dialog-title">Client hinzufügen</h2>
+            <button type="button" class="pk-iconbtn" data-pk-close aria-label="Schließen">{{icon "x"}}</button>
+        </div>
+        <form novalidate data-client-form>
+            <div class="pk-dialog__body pk-stack dns-client-form">
+                <div class="pk-form">
+                    <div class="pk-field">
+                        <label class="pk-label pk-label--required" for="c-name">Name</label>
+                        <input class="pk-input" id="c-name" name="name" type="text" maxlength="80" placeholder="Kinder-Tablet" required>
+                        {{template "err" "name"}}
                     </div>
-                    <div class="{{cls "field"}}">
-                        <div class="{{cls "field-head"}}"><label class="{{cls "label"}}" for="c-ids">IP-Adressen und Netze</label></div>
-                        <textarea id="c-ids" rows="3" x-model="form.ids" placeholder="192.0.2.40" :class="area('form.ids')" class="mt-1"></textarea>
-                        <span class="{{cls "hilfe"}}">Eine Angabe pro Zeile, etwa 192.0.2.40 oder 198.51.100.0/24. Höchstens 50.</span>
-                        {{template "fehler" "form.ids"}}
+                    <div class="pk-field">
+                        <label class="pk-label pk-label--required" for="c-ids">IP-Adressen und Netze</label>
+                        <textarea class="pk-input pk-mono" id="c-ids" name="ids" rows="3" placeholder="192.0.2.40" spellcheck="false" required aria-describedby="c-ids-help"></textarea>
+                        <span class="pk-help" id="c-ids-help">Eine Angabe pro Zeile, etwa 192.0.2.40 oder 198.51.100.0/24. Höchstens 50.</span>
+                        {{template "err" "ids"}}
                     </div>
                 </div>
 
-                <div class="{{cls "form-section"}}"><span class="{{cls "section-title"}}">Filter und SafeSearch</span></div>
-                <label class="{{cls "check-label"}}">
-                    <input type="checkbox" x-model="form.use_global_settings" class="{{cls "check"}}">
-                    <span class="{{cls "check-text"}}">Globale Einstellungen verwenden<span class="{{cls "check-hilfe"}}">Filter und SafeSearch wie unter Einstellungen.</span></span>
-                </label>
-                <template x-if="!form.use_global_settings">
-                    <div class="mt-2 flex flex-col gap-1 border-l-2 border-gray-200 pl-4 dark:border-gray-700">
-                        <label class="{{cls "check-label"}}">
-                            <input type="checkbox" x-model="form.filtering_enabled" class="{{cls "check"}}">
-                            <span class="{{cls "check-text"}}">Filtern<span class="{{cls "check-hilfe"}}">Aus: Für diesen Client wird nichts blockiert.</span></span>
-                        </label>
-                        <label class="{{cls "check-label"}}">
-                            <input type="checkbox" x-model="form.safesearch.enabled" class="{{cls "check"}}">
-                            <span class="{{cls "check-text"}}">SafeSearch erzwingen</span>
-                        </label>
-                        <template x-if="form.safesearch.enabled">
-                            <div class="ml-6 flex flex-wrap gap-x-5">
-                                <template x-for="[key, label] in ENGINES" :key="key">
-                                    <label class="{{cls "check-label"}}">
-                                        <input type="checkbox" x-model="form.safesearch[key]" class="{{cls "check"}}">
-                                        <span class="{{cls "check-text"}}" x-text="label"></span>
-                                    </label>
-                                </template>
-                            </div>
-                        </template>
-                        {{template "fehler" "form.safesearch"}}
-                    </div>
-                </template>
-
-                <div class="{{cls "form-section"}}"><span class="{{cls "section-title"}}">Blockierte Dienste</span></div>
-                <label class="{{cls "check-label"}}">
-                    <input type="checkbox" x-model="form.use_global_services" class="{{cls "check"}}">
-                    <span class="{{cls "check-text"}}">Global blockierte Dienste verwenden</span>
-                </label>
-                <template x-if="!form.use_global_services">
-                    <div>
-                        <div class="mt-2 grid grid-cols-1 gap-4 border-l-2 border-gray-200 pl-4 sm:grid-cols-2 xl:grid-cols-4 dark:border-gray-700">
-                            <template x-for="g in serviceGroups" :key="g.key">
-                                <div>
-                                    <div class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400" x-text="g.label"></div>
-                                    <template x-for="s in g.services" :key="s.id">
-                                        <label class="mt-1 flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
-                                            <input type="checkbox" :value="s.id" x-model="form.blocked_services" class="rounded border-gray-300 text-rose-600 focus:ring-rose-500 dark:border-gray-600 dark:bg-gray-700"><span x-text="s.name"></span>
-                                        </label>
-                                    </template>
-                                </div>
-                            </template>
+                <div class="pk-stack">
+                    <h3 class="pk-panel__title">Filter und SafeSearch</h3>
+                    <label class="pk-check"><input type="checkbox" name="use_global_settings" value="1" data-client-toggle><span>Globale Einstellungen verwenden<small>Filter und SafeSearch wie unter Einstellungen.</small></span></label>
+                    <div class="pk-stack dns-client-sub" data-client-own="settings" hidden>
+                        <label class="pk-check"><input type="checkbox" name="filtering_enabled" value="1"><span>Filtern<small>Aus: Für diesen Client wird nichts blockiert.</small></span></label>
+                        <label class="pk-check"><input type="checkbox" name="safesearch.enabled" value="1" data-client-toggle><span>SafeSearch erzwingen</span></label>
+                        <div class="pk-actions dns-client-sub" role="group" aria-label="Suchmaschinen" data-client-own="engines" hidden>
+                            {{- range $d.Engines}}
+                            <label class="pk-check"><input type="checkbox" name="safesearch.{{.Value}}" value="1"><span>{{.Label}}</span></label>
+                            {{- end}}
                         </div>
-                        {{template "fehler" "form.blocked_services"}}
+                        {{template "err" "safesearch"}}
                     </div>
-                </template>
-            {{template "modal-end"}}
-        </template>
-    </div>
+                </div>
 
-    <div x-show="clients.length" x-cloak class="{{cls "panel-0"}} relative m-3 overflow-x-auto">
-        <table class="{{cls "table"}}">
-            <thead class="{{cls "thead"}}">
-                <tr><th class="px-4 py-3">Name</th><th class="px-4 py-3">Adressen</th><th class="px-4 py-3">Filter</th><th class="px-4 py-3">SafeSearch</th><th class="px-4 py-3">Dienste</th><th class="px-4 py-3"><span class="sr-only">Aktionen</span></th></tr>
-            </thead>
-            <tbody class="{{cls "tbody"}}">
-                <template x-for="c in clients" :key="c.id">
-                    <tr>
-                        <td class="px-4 py-3 align-top font-medium" x-text="c.name"></td>
-                        <td class="px-4 py-3 align-top font-mono text-xs"><template x-for="(id, i) in c.ids" :key="i"><span class="block" x-text="id"></span></template></td>
-                        <td class="px-4 py-3 align-top">
-                            <span :class="c.use_global_settings ? 'text-gray-500 dark:text-gray-400' : ''" x-text="c.use_global_settings ? 'Global' : (c.filtering_enabled ? 'An' : 'Aus')"></span>
-                        </td>
-                        <td class="px-4 py-3 align-top">
-                            <span :class="c.use_global_settings ? 'text-gray-500 dark:text-gray-400' : ''" x-text="c.use_global_settings ? 'Global' : (c.safesearch && c.safesearch.enabled ? 'An' : 'Aus')"></span>
-                        </td>
-                        <td class="max-w-xs px-4 py-3 align-top text-xs">
-                            <span :class="c.use_global_services || !(c.blocked_services || []).length ? 'text-gray-500 dark:text-gray-400' : ''"
-                                x-text="c.use_global_services ? 'Global' : (!(c.blocked_services || []).length ? 'Keine blockiert' : c.blocked_services.map((id) => serviceNames[id] || id).join(', '))"></span>
-                        </td>
-                        <td class="px-4 py-3 align-top">
-                            <div class="flex justify-end gap-1">
-                                <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="edit(c)">Bearbeiten</button>
-                                <button type="button" class="{{cls "btn-sm-gray"}}" :aria-label="c.name + ' löschen'"
-                                    x-on:click="$store.confirm.ask({ title: 'Client löschen?', text: c.name + ' wird gelöscht. Für seine Adressen gelten danach die globalen Einstellungen.', button: 'Löschen', ok: () => remove(c.id) })">
-                                    {{icon "trash" "h-4 w-4"}}
-                                </button>
+                <div class="pk-stack">
+                    <h3 class="pk-panel__title">Blockierte Dienste</h3>
+                    <label class="pk-check"><input type="checkbox" name="use_global_services" value="1" data-client-toggle><span>Global blockierte Dienste verwenden</span></label>
+                    <div class="pk-stack dns-client-sub" data-client-own="services" hidden>
+                        {{- if $d.ServicesFailed}}
+                        <div class="pk-note pk-note--yellow" role="alert"><div>Die Liste der Dienste ist gerade nicht zu laden. Bereits blockierte Dienste bleiben beim Speichern erhalten.</div></div>
+                        {{- end}}
+                        <div class="pk-grid dns-client-services">
+                            {{- range $d.Groups}}
+                            <div class="pk-field" role="group" aria-labelledby="cg-{{.Key}}">
+                                <span class="pk-label" id="cg-{{.Key}}">{{.Label}}</span>
+                                {{- range .Services}}
+                                <label class="pk-check"><input type="checkbox" name="blocked_services" value="{{.Value}}"><span>{{.Label}}</span></label>
+                                {{- end}}
                             </div>
-                        </td>
-                    </tr>
-                </template>
-            </tbody>
-        </table>
-    </div>
-    <div x-show="loaded && !clients.length && !loadError" x-cloak class="{{cls "panel-weit"}} m-3">
-        <div class="text-center">
-            <div class="{{cls "card"}}">Noch keine Clients</div>
-            <p class="mx-auto mt-2 max-w-xl text-sm text-gray-500 dark:text-gray-400">Ohne eigene Clients gelten für alle Geräte die globalen Einstellungen. Lege einen Client an, um etwa auf dem Tablet der Kinder SafeSearch zu erzwingen oder TikTok zu sperren.</p>
-        </div>
-    </div>
-
-    <div class="{{cls "panel-0"}} relative m-3 overflow-x-auto">
-        <div class="p-4">
-            <div class="{{cls "card"}}">Zuletzt gesehen</div>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Geräte, die in den letzten 24 Stunden gefragt haben.</p>
-        </div>
-        <p x-show="!recent.length" class="{{cls "empty"}}">Noch keine Anfragen.</p>
-        <table x-show="recent.length" x-cloak class="{{cls "row-table"}}">
-            <thead class="{{cls "thead"}}">
-                <tr><th class="px-4 py-2">Adresse</th><th class="px-4 py-2">Hostname</th><th class="px-4 py-2 text-right">Anfragen</th><th class="px-4 py-2 text-right">Blockiert</th><th class="px-4 py-2">Zuletzt</th><th class="px-4 py-2"><span class="sr-only">Aktionen</span></th></tr>
-            </thead>
-            <tbody class="{{cls "tbody"}}">
-                <template x-for="r in recent" :key="r.ip">
-                    <tr>
-                        <td class="px-4 py-2 font-mono text-xs" x-text="r.ip"></td>
-                        <td class="break-all px-4 py-2"><span :class="r.hostname ? '' : 'text-gray-500 dark:text-gray-400'" x-text="r.hostname || '–'"></span></td>
-                        <td class="px-4 py-2 text-right tabular-nums" x-text="num(r.queries)"></td>
-                        <td class="px-4 py-2 text-right tabular-nums" x-text="num(r.blocked)"></td>
-                        <td class="whitespace-nowrap px-4 py-2 text-xs" x-text="when(r.last_seen)"></td>
-                        <td class="px-4 py-2 text-right">
-                            <template x-if="r.client_id"><span class="text-xs text-gray-600 dark:text-gray-300" x-text="r.name"></span></template>
-                            <template x-if="!r.client_id && editing === null">
-                                <button type="button" class="{{cls "btn-sm-gray"}}" x-on:click="create(r.ip, r.hostname ? r.hostname.split('.')[0] : '')">Als Client anlegen</button>
-                            </template>
-                        </td>
-                    </tr>
-                </template>
-            </tbody>
-        </table>
-    </div>
+                            {{- end}}
+                        </div>
+                        {{template "err" "blocked_services"}}
+                    </div>
+                </div>
+            </div>
+            <div class="pk-dialog__foot">
+                <button type="button" class="pk-btn pk-btn--plain" data-pk-close>Abbrechen</button>
+                <button type="submit" class="pk-btn" data-client-save>Speichern</button>
+            </div>
+        </form>
+    </dialog>
+    {{- end}}
 </div>
 {{end}}

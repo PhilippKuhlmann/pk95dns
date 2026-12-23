@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -91,10 +92,12 @@ func TestUIPages(t *testing.T) {
 		}
 		for _, want := range []string{
 			"<title>" + title + " · PK95 DNS</title>",
-			`<script src="/static/app.js" defer></script>`,
-			`<script src="/ui/pk95.js" defer></script>`,
-			`data-login-url="/login"`,
+			`<script src="/ui/pk95-ui.js?v=1.2.3" defer></script>`,
+			`<script src="/static/dns.js?v=1.2.3" defer></script>`,
+			`<link rel="stylesheet" href="/ui/components.css?v=1.2.3">`,
+			`<body class="pk">`,
 			`action="/logout"`,
+			`href="/settings#konto"`,
 			`aria-current="page"`,
 			">AD</span>", // initials of "admin"
 			"1.2.3",
@@ -112,14 +115,14 @@ func TestUIPages(t *testing.T) {
 				t.Errorf("%s: no menu entry for %s", p, q)
 			}
 		}
-		// the app's own app.js must come before the kit (it registers on alpine:init)
-		if strings.Index(body, "/static/app.js") > strings.Index(body, "/ui/pk95.js") {
-			t.Errorf("%s: app.js after pk95.js", p)
+		// dns.js builds on pk95-ui.js
+		if strings.Index(body, "/static/dns.js") < strings.Index(body, "/ui/pk95-ui.js") {
+			t.Errorf("%s: dns.js before pk95-ui.js", p)
 		}
 	}
 	// the standalone extras: password change in the user menu and on the settings page
 	w := e.do("GET", "/settings", nil)
-	for _, want := range []string{`href="/settings#konto"`, `id="konto"`, `autocomplete="new-password"`, "Passwort ändern"} {
+	for _, want := range []string{`id="konto"`, `autocomplete="new-password"`, "Passwort ändern"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("settings: body lacks %q", want)
 		}
@@ -139,11 +142,13 @@ func TestUIPages(t *testing.T) {
 func TestUIAssets(t *testing.T) {
 	e := newEnv(t)
 	tests := []struct{ path, ctype, contains string }{
-		{"/ui/pk95.js", "text/javascript", "pk95"},
-		{"/ui/pk95.css", "text/css", ""},
-		{"/ui/theme.js", "text/javascript", "color-theme"},
+		{"/ui/pk95-ui.js", "text/javascript", "pk95ui"},
+		{"/ui/components.css", "text/css", ".pk-"},
+		{"/ui/theme.js", "text/javascript", "localStorage"},
 		{"/ui/logos/dns.svg", "image/svg+xml", "<svg"},
-		{"/static/app.js", "text/javascript", "alpine:init"},
+		{"/ui/fonts/SpaceGrotesk-Regular.woff2", "font/woff2", ""},
+		{"/static/dns.js", "text/javascript", "window.dns"},
+		{"/static/dns.css", "text/css", ".dns-"},
 	}
 	for _, tc := range tests {
 		w := e.do("GET", tc.path, nil) // no session needed
@@ -151,8 +156,15 @@ func TestUIAssets(t *testing.T) {
 		if !strings.HasPrefix(w.Header().Get("Content-Type"), tc.ctype) {
 			t.Errorf("%s: content type %q", tc.path, w.Header().Get("Content-Type"))
 		}
-		if w.Header().Get("Cache-Control") != "no-cache" {
-			t.Errorf("%s: cache control %q", tc.path, w.Header().Get("Cache-Control"))
+		if w.Header().Get("Cache-Control") != "no-cache" || w.Header().Get("ETag") == "" {
+			t.Errorf("%s: cache control %q, ETag %q", tc.path, w.Header().Get("Cache-Control"), w.Header().Get("ETag"))
+		}
+		// with the version the pages link it is kept, with another version it revalidates
+		if w := e.do("GET", tc.path+"?v=1.2.3", nil); w.Header().Get("Cache-Control") != "public, max-age=604800, immutable" {
+			t.Errorf("%s?v=1.2.3: cache control %q", tc.path, w.Header().Get("Cache-Control"))
+		}
+		if w := e.do("GET", tc.path+"?v=1.0.0", nil); w.Header().Get("Cache-Control") != "no-cache" {
+			t.Errorf("%s?v=1.0.0: cache control %q", tc.path, w.Header().Get("Cache-Control"))
 		}
 		if !strings.Contains(w.Body.String(), tc.contains) {
 			t.Errorf("%s: body lacks %q", tc.path, tc.contains)
@@ -167,7 +179,7 @@ func TestUIAssets(t *testing.T) {
 			t.Errorf("%s: %d", p, w.Code)
 		}
 	}
-	expect(t, e.do("POST", "/ui/pk95.js", "{}"), http.StatusMethodNotAllowed)
+	expect(t, e.do("POST", "/ui/pk95-ui.js", "{}"), http.StatusMethodNotAllowed)
 }
 
 // The drawing next to the login card: both files are on the page and are served without a
@@ -178,7 +190,7 @@ func TestLoginDrawing(t *testing.T) {
 	expect(t, w, 200)
 	page := w.Body.String()
 	for _, p := range []string{"/ui/plans/dns.svg", "/ui/plans/dns-dark.svg"} {
-		if strings.Count(page, `<img src="`+p+`" alt=""`) != 1 {
+		if strings.Count(page, `src="`+p+`?v=1.2.3" alt=""`) != 1 {
 			t.Errorf("login page lacks %s", p)
 		}
 		w := e.do("GET", p, nil)
@@ -354,9 +366,12 @@ func TestLogoutForm(t *testing.T) {
 	e.login()
 	tok := deriveToken(e.cookie.Value, "csrf")
 
-	// without the token: refused, the session stays
+	// without the token: refused with the page "Formular abgelaufen", the session stays
 	w := e.form("/logout", url.Values{}, noCSRF())
-	expect(t, w, http.StatusForbidden)
+	expect(t, w, 419)
+	if !strings.Contains(w.Body.String(), `data-error-page="419"`) {
+		t.Errorf("logout without token: %s", w.Body)
+	}
 	expect(t, e.do("GET", "/api/me", nil), 200)
 
 	// with the form field (as the user menu sends it)
@@ -421,7 +436,109 @@ func TestUITemplatesHelpers(t *testing.T) {
 	if deriveToken("s", "csrf") == deriveToken("s", "login") || deriveToken("s", "csrf") == deriveToken("t", "csrf") {
 		t.Error("tokens of different purposes or secrets are equal")
 	}
-	if _, err := classFunc("no-such-set"); err == nil {
-		t.Error("unknown class set accepted")
+	for in, want := range map[any]string{0: "0", 999: "999", 1234: "1.234", int64(1234567): "1.234.567", -5000: "−5.000", 12.9: "12"} {
+		if got := formatInt(in); got != want {
+			t.Errorf("formatInt(%v) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The error pages of the web interface, in PK95 Design and German; /api and /core keep JSON.
+func TestErrorPages(t *testing.T) {
+	e := newEnv(t)
+	page := func(w *httptest.ResponseRecorder, code int, title string) {
+		t.Helper()
+		expect(t, w, code)
+		body := w.Body.String()
+		for _, want := range []string{`data-error-page="` + strconv.Itoa(code) + `"`, "<h1>" + title + "</h1>", `<body class="pk">`,
+			`<link rel="stylesheet" href="/ui/components.css?v=1.2.3">`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%d: page lacks %q", code, want)
+			}
+		}
+		if w.Header().Get("Content-Security-Policy") != uiCSP || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+			t.Errorf("%d: headers %v", code, w.Header())
+		}
+	}
+	html := header("Accept", "text/html")
+
+	// 404: a browser opening an address that does not exist; a script gets plain text
+	page(e.do("GET", "/gibt-es-nicht", nil, html), 404, "Diese Seite gibt es nicht")
+	if w := e.do("GET", "/gibt-es-nicht", nil); w.Code != 404 || strings.Contains(w.Body.String(), "<html") {
+		t.Errorf("404 without Accept text/html: %d %s", w.Code, w.Body)
+	}
+
+	// 419: logout with a stale form
+	e.login()
+	if w := e.do("GET", "/api/gibt-es-nicht", nil, html); w.Code != 404 || errorOf(t, w) != "Nicht gefunden." {
+		t.Errorf("/api 404: %d %s", w.Code, w.Body)
+	}
+	page(e.form("/logout", url.Values{"csrf_token": {"stale"}}, noCSRF()), 419, "Formular abgelaufen")
+
+	// 429: too many failed logins
+	c, tok := e.loginPage(noCookie())
+	ip := remote("192.0.2.44:1")
+	for i := 0; i < loginFailures; i++ {
+		e.form("/login", url.Values{"username": {"admin"}, "password": {"wrong"}, "csrf_token": {tok}}, noCookie(), noCSRF(), withCookie(c), ip)
+	}
+	w := e.form("/login", url.Values{"username": {"admin"}, "password": {"wrong"}, "csrf_token": {tok}}, noCookie(), noCSRF(), withCookie(c), ip)
+	page(w, 429, "Zu viele Versuche")
+	if !strings.Contains(w.Body.String(), "15 Minuten") || !strings.Contains(w.Body.String(), `href="/login"`) {
+		t.Errorf("429: %s", w.Body)
+	}
+
+	// 403 and 500: the same sheet (403 has no route of its own today; 500 when a page fails)
+	for code, title := range map[int]string{403: "Kein Zugriff", 500: "Da ist etwas schiefgelaufen"} {
+		rec := httptest.NewRecorder()
+		e.api.errorPage(rec, httptest.NewRequest("GET", "/", nil), code)
+		page(rec, code, title)
+	}
+}
+
+// Nothing of the old UI kit comes back: no files, no Tailwind or Alpine markup, colours only
+// through var(--pk-…) of the design package.
+func TestNoOldKit(t *testing.T) {
+	for _, gone := range []string{"ui/pk95.css", "ui/pk95.js", "ui/icons.json", "static/app.js"} {
+		if _, err := fs.Stat(web.FS, gone); err == nil {
+			t.Errorf("%s is back", gone)
+		}
+	}
+	// the design package is a copy: only this app's logo and drawing
+	for _, dir := range []string{"ui/logos", "ui/plans"} {
+		entries, _ := fs.ReadDir(web.FS, dir)
+		for _, f := range entries {
+			if !strings.HasPrefix(f.Name(), "dns") {
+				t.Errorf("%s/%s: logo or drawing of another app", dir, f.Name())
+			}
+		}
+	}
+	old := regexp.MustCompile(`x-data|x-show|x-on:|x-bind|x-model|x-text|x-for|@click|:class=|\b(dark|hover|sm|md|lg|xl):[a-z]|\bclass="(?:[^"]*\s)?(flex|grid|text-(xs|sm|gray-\d+)|bg-[a-z]+-\d+|px-\d|py-\d|rounded-(lg|xl)|font-DINPro)[\s"]|\{\{cls |pk95\.notice|\$store`)
+	hex := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`)
+	err := fs.WalkDir(web.FS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.HasPrefix(p, "ui/") {
+			return err
+		}
+		if !strings.HasSuffix(p, ".html") && !strings.HasSuffix(p, ".js") && !strings.HasSuffix(p, ".css") {
+			return nil
+		}
+		b, _ := fs.ReadFile(web.FS, p)
+		text := string(b)
+		if m := old.FindString(text); m != "" {
+			t.Errorf("%s: old kit markup %q", p, m)
+		}
+		// hex colours: not in CSS, templates or scripts (a URL fragment like #konto is no colour)
+		for _, m := range hex.FindAllStringIndex(text, -1) {
+			before := text[max(0, m[0]-12):m[0]]
+			if strings.Contains(before, "href=") || strings.Contains(before, "'#") || strings.HasSuffix(before, "/") || strings.Contains(before, "icons.svg") {
+				continue
+			}
+			if strings.HasSuffix(p, ".css") || regexp.MustCompile(`(color|fill|stroke|background)\s*[:=]\s*["']?$`).MatchString(before) {
+				t.Errorf("%s: hex colour %q", p, text[m[0]:m[1]])
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

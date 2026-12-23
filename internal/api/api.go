@@ -134,7 +134,7 @@ func New(d Deps) *API {
 	a := &API{d: d, mux: http.NewServeMux(), limiter: newLoginLimiter(), customN: -1}
 	a.initToken()
 	if !d.CoreMode {
-		a.ui = loadTemplates()
+		a.ui = loadTemplates(d.Version)
 		a.proxies = parseProxies(d.TrustedProxies)
 		a.pk = newPasskeys(d.UIURL)
 		if a.pk.wa != nil {

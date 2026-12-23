@@ -51,17 +51,19 @@ Bearer token are not affected.
 
 | Route | Answer |
 |---|---|
-| `GET /`, `/log`, `/lists`, `/rules`, `/records`, `/services`, `/countries`, `/clients`, `/settings` | HTML page; `303 /login` without session |
+| `GET /`, `/log`, `/lists`, `/rules`, `/records`, `/services`, `/countries`, `/clients`, `/settings` | HTML page, rendered on the server from this API (called in-process with the session); `303 /login` without session |
 | `GET /login` | login form with its own CSRF token (cookie `pk95dns_login`, path `/login`); `303 /` when signed in |
-| `POST /login` | form `username`, `password`, `remember` (`1` = 30 days), `csrf_token`: `303 /` + session cookie; `401` wrong; `403` stale form; `429` lockout (shared with `/api/login`) |
-| `POST /logout` | form `csrf_token`: `303 /login`; `403` without a valid token |
+| `POST /login` | form `username`, `password`, `remember` (`1` = 30 days), `csrf_token`: `303 /` + session cookie; `401` wrong; `403` stale form; `429` lockout page (shared with `/api/login`) |
+| `POST /logout` | form `csrf_token`: `303 /login`; `419` page „Formular abgelaufen“ without a valid token |
 | `GET /account` | page „Passkeys“ (list, add, remove); says why when passkeys are off; `303 /login` without session |
-| `GET /ui/*` | UI kit of PK95 Core (`pk95.css`, `pk95.js`, fonts, icons) |
-| `GET /static/app.js` | the page components (Alpine) |
+| `GET /ui/*` | the PK95 Design package (`pk95-ui.css` with `tokens.css`, `components.css`, `fonts.css`; `pk95-ui.js`, `theme.js`, icons, the DNS logo and drawing) |
+| `GET /static/dns.js`, `/static/dns.css`, `/static/pages/<page>.js` | what only PK95 DNS does: actions through this API, live refresh of the page part, passkeys (plain JS) |
 
-HTML pages are sent with `Cache-Control: no-store` and a CSP that allows `'unsafe-eval'` for scripts
-(Alpine's standard build); JSON answers keep the strict CSP without it. Password fields are write-only:
-no page or API answer contains a password, token or other secret, not even masked.
+Files under `/ui/` and `/static/` carry an ETag; the pages link them with `?v=<version>`, which is cached for a
+week, so an update never shows old styles. HTML pages are sent with `Cache-Control: no-store` and a CSP without
+inline scripts or `eval`. A browser asking for an address that does not exist gets the error page `404` (German,
+PK95 Design); `/api/*` and `/core/*` keep answering JSON. Password fields are write-only: no page or API answer
+contains a password, token or other secret, not even masked.
 
 **Passkeys** (standalone only, 1.6.0; UI kit contract of PK95 Core 1.38.0). WebAuthn with
 `go-webauthn/webauthn`: relying party id = host of `PK95_UI_URL`, origin = its origin, name `PK95 DNS`;
@@ -118,7 +120,7 @@ as usual. The reading routes work as described here, with these differences:
 | `GET /api/geo` | `available: true`, `db_date` the first of the month; countries come from the sample data, not from a DB-IP file |
 
 The login is `demo` / `pk95-demo-2026`; there is no `initial-admin-password`. The login lockout applies as
-usual. Pages show the demo banner and the login page the demo login (PK95 UI kit, `PK95:DEMO` blocks).
+usual. Pages show the demo banner and the login page the demo login (`PK95:DEMO` blocks); the login offers no passkey.
 
 ## Core protocol routes
 

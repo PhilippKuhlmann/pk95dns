@@ -1,0 +1,139 @@
+/*
+ * PK95 DNS: the little the PK95 Design blocks leave to the app. Colours only via var(--pk-…).
+ * Each page has its own section below; a rule that a missing design block replaces is marked
+ * "missing block" (listed in the PR).
+ */
+
+/* --- shared ------------------------------------------------------------- */
+
+/* padding of content in a flush panel */
+.dns-pad { padding: var(--pk-space-4); }
+/* a panel that would be too wide with a short form */
+.dns-narrow { max-width: 780px; }
+.dns-w40 { width: 40%; }
+/* a name or an address that must not break inside (IPv4, client names); the other columns give way */
+.dns-nowrap { white-space: nowrap; }
+/* missing block "long value in a cell": a host name may break anywhere, so the table never gets
+   wider than its panel (an IPv4 address next to it keeps dns-nowrap) */
+.dns-break { overflow-wrap: anywhere; }
+/* missing block "column priority": less important columns give their room between the stacked
+   cards (up to 640 px) and a wide enough panel */
+/* up to 1279 px: from 1024 px on the sidebar takes 256 px, the panel is no wider than at 800 px */
+@media (min-width: 641px) and (max-width: 1279px) { .pk-table .dns-col-1280 { display: none; } }
+@media (min-width: 641px) and (max-width: 799px) { .pk-table .dns-col-800 { display: none; } }
+
+/* --- overview ----------------------------------------------------------- */
+
+/* missing block "Rangliste mit langen Namen": a long domain wraps instead of pushing the count
+   out of the card; the count with its note stays in one piece on the right */
+.dns-rank__name { min-width: 0; overflow-wrap: anywhere; }
+.dns-rank__count { flex: none; white-space: nowrap; }
+
+/* --- log ---------------------------------------------------------------- */
+
+/* missing block "long values in a table": domain, client name, rule and answer may break
+   anywhere, so the table never gets wider than its panel; the shares below keep a long domain
+   from being squeezed while another column stays half empty. Times, IPv4 addresses and
+   durations never break. */
+.dns-log-table :is(td[data-label="Domain"] > .pk-mono, [data-log-client], td[data-label="Status"] small, .dns-log-answer) { overflow-wrap: anywhere; }
+.dns-log-table :is(td:first-child, .pk-table__num, td[data-label="Client"] small.pk-mono, [data-log-client] .pk-mono) { white-space: nowrap; }
+@media (min-width: 800px) {
+    .dns-log-table th:nth-child(2) { width: 25%; }
+    .dns-log-table th:nth-child(3) { width: 30%; }
+    .dns-log-table th:nth-child(4) { width: 17%; }
+}
+/* missing block "filter row": several searches and a choice in the head of a table share
+   the row and wrap one by one on narrow screens */
+.dns-log-filters { flex: 1; }
+.dns-log-filters > .pk-search { flex: 1 1 220px; }
+/* missing block "column only on wide screens": the answer is the least needed column; between
+   the stacked cards and a wide screen it gives its room to the others */
+@media (min-width: 641px) and (max-width: 1599px) { .dns-log-answer { display: none; } }
+/* the day of the time gives way between the cards and 1280 px (the tooltip keeps it) */
+@media (min-width: 641px) and (max-width: 1279px) { .dns-log-day { display: none; } }
+@media (min-width: 1600px) { .dns-log-table th.dns-log-answer { width: 18%; } }
+/* missing block "area reloads": the rows dim while a filter loads (after 150 ms, no flicker) */
+[data-log-body][aria-busy="true"] { opacity: .55; transition: opacity .15s .15s; }
+
+/* --- lists -------------------------------------------------------------- */
+
+/* the address under a list's name: one line, the tooltip shows all of it */
+.dns-url { max-width: min(280px, 26vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* missing block "choice cards": the known lists in the dialog, one click fills the form */
+.dns-catalog { --pk-min: 220px; }
+.dns-catalog__item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding: 10px 12px;
+    border: 1px solid var(--pk-line); border-radius: var(--pk-radius); background: var(--pk-panel); color: var(--pk-ink); font: inherit; text-align: left; cursor: pointer; }
+.dns-catalog__item:hover { border-color: var(--pk-blue); background: var(--pk-hover); }
+.dns-catalog__item[aria-pressed="true"] { border-color: var(--pk-blue); background: var(--pk-blue-bg); }
+.dns-catalog__item small { flex-basis: 100%; color: var(--pk-muted); font-size: var(--pk-text-small); }
+
+
+/* --- rules -------------------------------------------------------------- */
+
+/* the editor gets about two thirds (all the room but 280 px), check and syntax the rest; one below
+   the other when the main area is narrower than about 950 px (viewport under 1200 px with the sidebar) */
+.dns-rules-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--pk-space-3); align-items: start; }
+.dns-rules-grid > * { min-width: 0; }
+@media (max-width: 1199px) { .dns-rules-grid { grid-template-columns: minmax(0, 1fr); } }
+
+
+/* --- records ------------------------------------------------------------ */
+
+/* missing block "filter bar": dropdowns and the search side by side in the head of a table,
+   as wide as their words, two in a row on a phone (pk95-ui wraps each select in .pk-combo) */
+.dns-filters { flex: 1 1 auto; justify-content: flex-end; }
+.dns-filters > :is(.pk-combo, select) { flex: 1 1 130px; max-width: 208px; }
+.dns-filters .pk-combo__button { min-height: 38px; padding-block: 6px; }
+.dns-filters > .pk-search { flex: 1 1 200px; }
+@media (max-width: 640px) { .dns-filters > :is(.pk-combo, select, .pk-search) { max-width: none; } }
+
+/* missing block "column priority": a column that gives way on a tablet, so the actions stay
+   in sight without scrolling sideways (the cards under 640 px show it again) */
+@media (min-width: 641px) and (max-width: 1023px) { .pk-table .dns-col-wide { display: none; } }
+
+
+/* --- services ----------------------------------------------------------- */
+
+/* the services of a group: two or more columns of check boxes (pk-grid with a smaller minimum) */
+.dns-services__list { --pk-min: 120px; }
+/* missing block "sticky save bar": count and "Speichern" of a long form stay in sight at the bottom */
+.dns-savebar { position: sticky; bottom: var(--pk-space-3); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: var(--pk-space-3); padding: var(--pk-space-3) var(--pk-space-4); }
+
+/* --- countries ---------------------------------------------------------- */
+
+
+/* --- clients ------------------------------------------------------------ */
+
+/* missing block "dependent options": what only applies when the box above is (not) ticked,
+   set in under it */
+.dns-client-sub { padding-left: var(--pk-space-4); border-left: 2px solid var(--pk-line); }
+.dns-client-sub .dns-client-sub { gap: var(--pk-space-2) var(--pk-space-5); }
+/* the service groups side by side in the dialog */
+.dns-client-services { --pk-min: 180px; }
+/* the sections of the dialog apart from each other */
+.dns-client-form { gap: var(--pk-space-6); }
+
+/* --- settings ----------------------------------------------------------- */
+
+/* missing block "anchor offset": /settings#konto and #weiterleitung land below the sticky top bar */
+.dns-anchor { scroll-margin-top: 80px; }
+/* missing block "breakable mono value": a long upstream address or error wraps instead of widening the page */
+.dns-addr { min-width: 0; overflow-wrap: break-word; }
+/* missing block "repeatable field row": a forwarding is domain, server and a remove button in one row */
+.dns-forward { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--pk-space-2); align-items: start; }
+.dns-forward > .pk-iconbtn { margin-top: 5px; }
+.dns-forward--head > .pk-label:last-child { grid-column: 2 / -1; }
+@media (max-width: 560px) {
+    .dns-forward { grid-template-columns: minmax(0, 1fr) auto; }
+    .dns-forward > .pk-field:nth-child(2) { grid-row: 2; }
+    .dns-forward > .pk-iconbtn { grid-column: 2; grid-row: 1 / span 2; }
+    .dns-forward--head { display: none; }
+}
+/* missing block "fieldset": a group of check boxes with its legend, without the browser's frame */
+.dns-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.dns-fieldset > legend { padding: 0 0 6px; }
+/* the search engines: check boxes side by side (pk-grid with a smaller minimum) */
+.dns-checks { --pk-min: 130px; }
+
