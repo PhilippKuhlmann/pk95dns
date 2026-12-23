@@ -40,6 +40,11 @@
 
 /* --- services ----------------------------------------------------------- */
 
+/* the services of a group: two or more columns of check boxes (pk-grid with a smaller minimum) */
+.dns-services__list { --pk-min: 120px; }
+/* missing block "sticky save bar": count and "Speichern" of a long form stay in sight at the bottom */
+.dns-savebar { position: sticky; bottom: var(--pk-space-3); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: var(--pk-space-3); padding: var(--pk-space-3) var(--pk-space-4); }
 
 /* --- countries ---------------------------------------------------------- */
 
@@ -48,4 +53,24 @@
 
 
 /* --- settings ----------------------------------------------------------- */
+
+/* missing block "anchor offset": /settings#konto and #weiterleitung land below the sticky top bar */
+.dns-anchor { scroll-margin-top: 80px; }
+/* missing block "breakable mono value": a long upstream address or error wraps instead of widening the page */
+.dns-addr { min-width: 0; overflow-wrap: anywhere; }
+/* missing block "repeatable field row": a forwarding is domain, server and a remove button in one row */
+.dns-forward { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--pk-space-2); align-items: start; }
+.dns-forward > .pk-iconbtn { margin-top: 5px; }
+.dns-forward--head > .pk-label:last-child { grid-column: 2 / -1; }
+@media (max-width: 560px) {
+    .dns-forward { grid-template-columns: minmax(0, 1fr) auto; }
+    .dns-forward > .pk-field:nth-child(2) { grid-row: 2; }
+    .dns-forward > .pk-iconbtn { grid-column: 2; grid-row: 1 / span 2; }
+    .dns-forward--head { display: none; }
+}
+/* missing block "fieldset": a group of check boxes with its legend, without the browser's frame */
+.dns-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.dns-fieldset > legend { padding: 0 0 6px; }
+/* the search engines: check boxes side by side (pk-grid with a smaller minimum) */
+.dns-checks { --pk-min: 130px; }
 

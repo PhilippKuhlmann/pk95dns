@@ -1,6 +1,273 @@
-{{/* placeholder: this page is being moved to PK95 Design */}}
+{{/* Einstellungen (site/seiten/einstellungen.html; Core: internal/modules/dnsserver/settings.templ). One panel
+     per topic with its own "Speichern" bottom right; each form PUTs only its own keys (static/pages/settings.js).
+     Standalone only: the panel "Konto" (password change) at the end. settingsPage */}}
 {{define "content"}}
+{{- $d := .Data}}
 <div class="pk-stack" data-page>
-    <div class="pk-pagehead"><div><h1>{{.Title}}</h1></div></div>
+    <div class="pk-pagehead"><div><h1>Einstellungen</h1><p>Upstreams, Zugriff, Cache und Log von PK95 DNS. Jeder Abschnitt speichert für sich.</p></div></div>
+
+    <div class="pk-stack dns-narrow">
+    {{- if $d.Error}}{{template "load-error" $d.Error}}{{else}}
+    {{- $s := $d.S}}
+
+        {{- /* upstreams */}}
+        <section class="pk-panel dns-anchor" id="upstreams" aria-labelledby="s-h-up">
+            <div class="pk-panel__head"><div><h2 class="pk-panel__title" id="s-h-up">Upstreams</h2><p class="pk-muted">An diese Server gehen alle Anfragen, die nicht blockiert oder lokal beantwortet werden.</p></div></div>
+            <form class="pk-form" data-form="upstreams">
+                <div class="pk-field pk-form__wide">
+                    <label class="pk-label pk-label--required" for="s-up">Upstreams</label>
+                    <textarea class="pk-input pk-mono" id="s-up" name="upstreams" rows="4" spellcheck="false" autocapitalize="none" required aria-describedby="s-up-help">{{settingsLines $s.Upstreams}}</textarea>
+                    <span class="pk-help" id="s-up-help">Eine Adresse pro Zeile: https://dns.example.com/dns-query (DNS over HTTPS), h3://dns.example.com/dns-query (DoH über HTTP/3), quic://dns.example.com (DNS over QUIC) oder tls://dns.example.com (DNS over TLS). Klartext wie 192.0.2.53 nur, wenn „Nur verschlüsselte Upstreams“ aus ist.</span>
+                    {{template "err" "upstreams"}}
+                </div>
+                <label class="pk-check pk-form__wide"><input type="checkbox" name="encrypted_only"{{if $s.EncryptedOnly}} checked{{end}}><span>Nur verschlüsselte Upstreams<small>Upstreams und Ausweich-Upstreams müssen DoH, DoH3, DoQ oder DoT sprechen; Zertifikate werden immer geprüft. Bedingte Weiterleitung und private PTR-Anfragen ins LAN dürfen Klartext nutzen.</small></span></label>
+                {{template "err" "encrypted_only"}}
+                <div class="pk-field">
+                    <label class="pk-label" for="s-fb">Ausweich-Upstreams</label>
+                    <textarea class="pk-input pk-mono" id="s-fb" name="fallback" rows="2" spellcheck="false" autocapitalize="none" aria-describedby="s-fb-help">{{settingsLines $s.Fallback}}</textarea>
+                    <span class="pk-help" id="s-fb-help">Nur wenn alle Upstreams scheitern.</span>
+                    {{template "err" "fallback"}}
+                </div>
+                <div class="pk-field">
+                    <label class="pk-label" for="s-bs">Bootstrap-DNS</label>
+                    <textarea class="pk-input pk-mono" id="s-bs" name="bootstrap" rows="2" spellcheck="false" autocapitalize="none" aria-describedby="s-bs-help">{{settingsLines $s.Bootstrap}}</textarea>
+                    <span class="pk-help" id="s-bs-help">IP-Adressen, die nur die Namen der verschlüsselten Upstreams auflösen. Die Zertifikatsprüfung schützt die Verbindung trotzdem.</span>
+                    {{template "err" "bootstrap"}}
+                </div>
+                <div class="pk-field">
+                    <label class="pk-label" for="s-mode">Verteilung</label>
+                    <select class="pk-input" id="s-mode" name="upstream_mode">
+                        {{- range $d.Modes}}<option value="{{.Value}}"{{if eq .Value $s.UpstreamMode}} selected{{end}}>{{.Label}}</option>{{end -}}
+                    </select>
+                    {{template "err" "upstream_mode"}}
+                </div>
+                <div class="pk-field">
+                    <label class="pk-label pk-label--required" for="s-to">Zeitlimit (ms)</label>
+                    <input class="pk-input" id="s-to" name="upstream_timeout_ms" type="number" min="500" max="30000" step="100" value="{{$s.UpstreamTimeoutMS}}" required>
+                    {{template "err" "upstream_timeout_ms"}}
+                </div>
+                <label class="pk-check pk-form__wide"><input type="checkbox" name="dnssec"{{if $s.DNSSEC}} checked{{end}}><span>DNSSEC anfragen<small>Setzt das DO-Bit, damit Upstreams DNSSEC-Signaturen mitschicken.</small></span></label>
+                <div class="pk-stack pk-form__wide" data-test-results aria-live="polite" hidden>
+                    <span class="pk-label">Ergebnis des Tests</span>
+                    <ul class="pk-stack" data-test-list></ul>
+                </div>
+                <div class="pk-actions pk-actions--end pk-form__wide">
+                    <button type="button" class="pk-btn pk-btn--plain" data-upstream-test>Testen</button>
+                    <button type="submit" class="pk-btn">Speichern</button>
+                </div>
+            </form>
+        </section>
+
+        {{- if $d.Upstreams}}
+        <section class="pk-panel" aria-labelledby="s-h-health">
+            <div class="pk-panel__head"><div><h2 class="pk-panel__title" id="s-h-health">Zustand seit dem Start</h2><p class="pk-muted">Wie die gespeicherten Upstreams bisher geantwortet haben.</p></div></div>
+            <ul class="pk-stack" data-health>
+                {{- range $d.Upstreams}}
+                <li class="pk-actions">
+                    <span class="pk-mono dns-addr">{{.Address}}</span>
+                    <span class="pk-state {{.Tone}}">{{.State}}</span>
+                    <span class="pk-muted">{{.Detail}}</span>
+                    {{- if .LastError}}<span class="pk-error dns-addr">{{icon "warn"}} {{.LastError}}</span>{{end}}
+                </li>
+                {{- end}}
+            </ul>
+        </section>
+        {{- end}}
+
+        {{- /* conditional forwarding (target of the link on DNS-Einträge → Weiterleitungen) */}}
+        <section class="pk-panel dns-anchor" id="weiterleitung" aria-labelledby="s-h-fw">
+            <div class="pk-panel__head"><div><h2 class="pk-panel__title" id="s-h-fw">Weiterleitung nach Domain</h2><p class="pk-muted">Anfragen für eine Domain und ihre Subdomains gehen an einen bestimmten Server, etwa heim.example.com an den Router.</p></div></div>
+            <form class="pk-form" data-form="routing">
+                <div class="pk-stack pk-form__wide" data-forwards>
+                    <div class="dns-forward dns-forward--head" data-forward-head{{if not $s.Conditional}} hidden{{end}} aria-hidden="true"><span class="pk-label">Domain</span><span class="pk-label">Server</span></div>
+                    {{- range $i, $c := $s.Conditional}}
+                    {{template "settings-forward" (dict "I" $i "Domain" $c.Domain "Upstream" $c.Upstream)}}
+                    {{- end}}
+                    {{template "err" "conditional"}}
+                    <div><button type="button" class="pk-btn pk-btn--plain pk-btn--small" data-forward-add>{{icon "plus"}} Domain hinzufügen</button></div>
+                </div>
+                <template data-forward-template>{{template "settings-forward" (dict "I" "N" "Domain" "" "Upstream" "")}}</template>
+                <label class="pk-check pk-form__wide"><input type="checkbox" name="private_ptr"{{if $s.PrivatePTR}} checked{{end}}><span>Private Rückwärtsauflösung im Netz halten<small>Fragen nach Namen privater Adressen (etwa aus dem Heimnetz) gehen nie an öffentliche Upstreams, sondern an die Server darunter. Ohne Server antwortet PK95 DNS mit „unbekannt“.</small></span></label>
+                <div class="pk-field pk-form__wide">
+                    <label class="pk-label" for="s-pu">Server für private Adressen</label>
+                    <textarea class="pk-input pk-mono" id="s-pu" name="private_upstreams" rows="2" spellcheck="false" autocapitalize="none" placeholder="192.0.2.1" aria-describedby="s-pu-help">{{settingsLines $s.PrivateUpstreams}}</textarea>
+                    <span class="pk-help" id="s-pu-help">Meist der Router, der die Namen im Netz kennt.</span>
+                    {{template "err" "private_upstreams"}}
+                </div>
+                <div class="pk-actions pk-actions--end pk-form__wide"><button type="submit" class="pk-btn">Speichern</button></div>
+            </form>
+        </section>
+
+        {{- /* access */}}
+        <section class="pk-panel dns-anchor" id="zugriff" aria-labelledby="s-h-acc">
+            <div class="pk-panel__head"><div><h2 class="pk-panel__title" id="s-h-acc">Zugriff</h2><p class="pk-muted">Wer diesen DNS-Server fragen darf.</p></div></div>
+            <form class="pk-form" data-form="access">
+                <div class="pk-note pk-note--yellow pk-form__wide" role="note" data-open-resolver{{if $s.AllowedClients}} hidden{{end}}><div><b>Offener Resolver</b>Ohne erlaubte Adressen beantwortet PK95 DNS Anfragen von überall. Ist Port 53 aus dem Internet erreichbar, kann der Server für Angriffe missbraucht werden. Trage deine Netze ein.</div></div>
+                <div class="pk-field">
+                    <label class="pk-label" for="s-allow">Erlaubte Clients</label>
+                    <textarea class="pk-input pk-mono" id="s-allow" name="allowed_clients" rows="5" spellcheck="false" autocapitalize="none" aria-describedby="s-allow-help">{{settingsLines $s.AllowedClients}}</textarea>
+                    <span class="pk-help" id="s-allow-help">IP-Adressen oder Netze, eine pro Zeile. Leer erlaubt alle.</span>
+                    {{template "err" "allowed_clients"}}
+                </div>
+                <div class="pk-field">
+                    <label class="pk-label" for="s-deny">Gesperrte Clients</label>
+                    <textarea class="pk-input pk-mono" id="s-deny" name="disallowed_clients" rows="5" spellcheck="false" autocapitalize="none" aria-describedby="s-deny-help">{{settingsLines $s.DisallowedClients}}</textarea>
+                    <span class="pk-help" id="s-deny-help">Werden immer abgelehnt.</span>
+                    {{template "err" "disallowed_clients"}}
+                </div>
+                {{template "settings-number" (dict "ID" "s-rl" "Name" "ratelimit" "Value" $s.Ratelimit "Label" "Ratenlimit (Anfragen pro Sekunde und Client)" "Min" 0 "Max" 100000 "Help" "0 schaltet das Limit aus.")}}
+                <label class="pk-check pk-form__wide"><input type="checkbox" name="refuse_any"{{if $s.RefuseAny}} checked{{end}}><span>ANY-Anfragen ablehnen<small>Werden kaum genutzt, aber gern für Verstärkungsangriffe.</small></span></label>
+                <div class="pk-actions pk-actions--end pk-form__wide"><button type="submit" class="pk-btn">Speichern</button></div>
+            </form>
+        </section>
+
+        {{- /* blocking */}}
+        <section class="pk-panel dns-anchor" id="blockierung" aria-labelledby="s-h-bl">
+            <div class="pk-panel__head"><div><h2 class="pk-panel__title" id="s-h-bl">Antwort bei Blockierung</h2><p class="pk-muted">So antwortet PK95 DNS, wenn eine Regel eine Domain blockiert.</p></div></div>
+            <form class="pk-form" data-form="blocking">
+                <div class="pk-field pk-form__wide">
+                    <label class="pk-label" for="s-bm">Antwort</label>
+                    <select class="pk-input" id="s-bm" name="blocking_mode" data-blocking-mode>
+                        {{- range $d.Blocking}}<option value="{{.Value}}"{{if eq .Value $s.BlockingMode}} selected{{end}}>{{.Label}}</option>{{end -}}
+                    </select>
+                    {{template "err" "blocking_mode"}}
+                </div>
+                <div class="pk-field" data-custom-ip{{if ne $s.BlockingMode "custom_ip"}} hidden{{end}}>
+                    <label class="pk-label" for="s-b4">IPv4-Adresse</label>
+                    <input class="pk-input pk-mono" id="s-b4" name="blocking_ipv4" type="text" placeholder="192.0.2.2" spellcheck="false" autocapitalize="none" value="{{$s.BlockingIPv4}}">
+                    {{template "err" "blocking_ipv4"}}
+                </div>
+                <div class="pk-field" data-custom-ip{{if ne $s.BlockingMode "custom_ip"}} hidden{{end}}>
+                    <label class="pk-label" for="s-b6">IPv6-Adresse</label>
+                    <input class="pk-input pk-mono" id="s-b6" name="blocking_ipv6" type="text" placeholder="2001:db8::2" spellcheck="false" autocapitalize="none" value="{{$s.BlockingIPv6}}">
+                    {{template "err" "blocking_ipv6"}}
+                </div>
+                {{template "settings-number" (dict "ID" "s-bttl" "Name" "blocked_ttl" "Value" $s.BlockedTTL "Label" "Gültigkeit der Antwort (Sekunden)" "Min" 0 "Max" 86400 "Help" "So lange merken sich Geräte die Blockierung.")}}
+                <label class="pk-check pk-form__wide"><input type="checkbox" name="disable_ipv6"{{if $s.DisableIPv6}} checked{{end}}><span>IPv6-Adressen nicht ausliefern<small>AAAA-Anfragen bekommen eine leere Antwort. Nur nötig, wenn IPv6 im Netz Probleme macht.</small></span></label>
+                <div class="pk-actions pk-actions--end pk-form__wide"><button type="submit" class="pk-btn">Speichern</button></div>
+            </form>
+        </section>
+
+        {{- /* cache */}}
+        <section class="pk-panel dns-anchor" id="cache" aria-labelledby="s-h-cache">
+            <div class="pk-panel__head"><div><h2 class="pk-panel__title" id="s-h-cache">Cache</h2>{{if $d.CacheLine}}<p class="pk-muted" data-cache-line>{{$d.CacheLine}}</p>{{end}}</div></div>
+            <form class="pk-form" data-form="cache">
+                <label class="pk-check pk-form__wide"><input type="checkbox" name="cache_enabled"{{if $s.CacheEnabled}} checked{{end}}><span>Antworten zwischenspeichern</span></label>
+                {{template "settings-number" (dict "ID" "s-cs" "Name" "cache_size" "Value" $s.CacheSize "Label" "Größe (Einträge)" "Min" 0 "Max" 1000000 "Help" "")}}
+                {{template "settings-number" (dict "ID" "s-cmin" "Name" "cache_min_ttl" "Value" $s.CacheMinTTL "Label" "Mindestdauer (s)" "Min" 0 "Max" 3600 "Help" "")}}
+                {{template "settings-number" (dict "ID" "s-cmax" "Name" "cache_max_ttl" "Value" $s.CacheMaxTTL "Label" "Höchstdauer (s)" "Min" 0 "Max" 604800 "Help" "")}}
+                <span class="pk-help pk-form__wide">Die Dauer begrenzt, wie lange eine Antwort im Cache bleibt. Höchstdauer 0 heißt: wie vom Upstream angegeben.</span>
+                <div class="pk-actions pk-actions--end pk-form__wide">
+                    <button type="button" class="pk-btn pk-btn--plain" data-clear="cache">Cache leeren</button>
+                    <button type="submit" class="pk-btn">Speichern</button>
+                </div>
+            </form>
+        </section>
+
+        {{- /* query log and statistics */}}
+        <section class="pk-panel dns-anchor" id="log" aria-labelledby="s-h-log">
+            <div class="pk-panel__head"><div><h2 class="pk-panel__title" id="s-h-log">Abfragelog und Statistik</h2></div></div>
+            <form class="pk-form" data-form="log">
+                <label class="pk-check pk-form__wide"><input type="checkbox" name="querylog_enabled"{{if $s.QuerylogEnabled}} checked{{end}}><span>Abfragen protokollieren<small>Das Log enthält, welches Gerät welche Domain gefragt hat.</small></span></label>
+                {{template "settings-number" (dict "ID" "s-qh" "Name" "querylog_hours" "Value" $s.QuerylogHours "Label" "Log aufbewahren (Stunden)" "Min" 1 "Max" 2160 "Help" "1 bis 2160 (90 Tage). Wird das Log sehr groß (Vorgabe: 10 Millionen Einträge), gehen die ältesten früher.")}}
+                {{template "settings-number" (dict "ID" "s-sd" "Name" "stats_days" "Value" $s.StatsDays "Label" "Statistik aufbewahren (Tage)" "Min" 1 "Max" 90 "Help" "1 bis 90.")}}
+                <label class="pk-check pk-form__wide"><input type="checkbox" name="anonymize_ip"{{if $s.AnonymizeIP}} checked{{end}}><span>IP-Adressen kürzen<small>Speichert IPv4 ohne letzte Stelle und IPv6 nur bis /48. Clients lassen sich im Log dann nicht mehr genau zuordnen.</small></span></label>
+                <div class="pk-actions pk-actions--end pk-form__wide">
+                    <button type="button" class="pk-btn pk-btn--plain" data-clear="querylog">Log leeren</button>
+                    <button type="button" class="pk-btn pk-btn--plain" data-clear="stats">Statistik zurücksetzen</button>
+                    <button type="submit" class="pk-btn">Speichern</button>
+                </div>
+            </form>
+        </section>
+
+        {{- /* safesearch */}}
+        <section class="pk-panel dns-anchor" id="safesearch" aria-labelledby="s-h-ss">
+            <div class="pk-panel__head"><div><h2 class="pk-panel__title" id="s-h-ss">SafeSearch</h2><p class="pk-muted">Leitet Suchmaschinen auf ihre jugendfreie Variante um. Gilt für alle Clients ohne eigene Einstellungen.</p></div></div>
+            <form class="pk-form" data-form="safesearch">
+                <label class="pk-check pk-form__wide"><input type="checkbox" name="safesearch.enabled" data-safesearch-on{{if $s.SafeSearch.Enabled}} checked{{end}}><span>SafeSearch erzwingen</span></label>
+                <fieldset class="pk-field pk-form__wide dns-fieldset" data-safesearch-engines{{if not $s.SafeSearch.Enabled}} hidden{{end}}>
+                    <legend class="pk-label">Suchmaschinen</legend>
+                    <div class="pk-grid dns-checks">
+                        {{- range $d.Engines}}
+                        <label class="pk-check"><input type="checkbox" name="safesearch.{{.Key}}"{{if .On}} checked{{end}}><span>{{.Label}}</span></label>
+                        {{- end}}
+                    </div>
+                </fieldset>
+                {{template "err" "safesearch"}}
+                <div class="pk-actions pk-actions--end pk-form__wide"><button type="submit" class="pk-btn">Speichern</button></div>
+            </form>
+        </section>
+
+        {{- /* lists */}}
+        <section class="pk-panel dns-anchor" id="listen" aria-labelledby="s-h-lists">
+            <div class="pk-panel__head"><div><h2 class="pk-panel__title" id="s-h-lists">Listen</h2><p class="pk-muted">Wie oft PK95 DNS die Block- und Erlaubnislisten neu lädt.</p></div></div>
+            <form class="pk-form" data-form="lists">
+                {{template "settings-number" (dict "ID" "s-lu" "Name" "lists_update_hours" "Value" $s.ListsUpdateHours "Label" "Listen aktualisieren alle (Stunden)" "Min" 0 "Max" 168 "Help" "0 schaltet die Aktualisierung aus, höchstens 168 (eine Woche).")}}
+                <div class="pk-actions pk-actions--end pk-form__wide"><button type="submit" class="pk-btn">Speichern</button></div>
+            </form>
+        </section>
+    {{- end}}
+
+        {{- /* standalone only: the own account (password change); the password fields are write-only */}}
+        <section class="pk-panel dns-anchor" id="konto" aria-labelledby="s-h-konto">
+            <div class="pk-panel__head"><div><h2 class="pk-panel__title" id="s-h-konto">Konto</h2><p class="pk-muted">Angemeldet als <b>{{.User}}</b>. Das neue Passwort meldet alle anderen Sitzungen ab.</p></div></div>
+            <form class="pk-form" data-form="konto" data-password-form>
+                <input type="text" name="username" autocomplete="username" value="{{.User}}" readonly hidden>
+                <div class="pk-field pk-form__wide">
+                    <label class="pk-label pk-label--required" for="a-cur">Aktuelles Passwort</label>
+                    <div class="pk-inputwrap">
+                        <input class="pk-input" id="a-cur" name="current" type="password" autocomplete="current-password" required>
+                        <button type="button" class="pk-iconbtn" data-pk-password aria-pressed="false" aria-label="Passwort anzeigen">{{icon "eye"}}</button>
+                    </div>
+                    {{template "err" "current"}}
+                </div>
+                <div class="pk-field">
+                    <label class="pk-label pk-label--required" for="a-new">Neues Passwort</label>
+                    <div class="pk-inputwrap">
+                        <input class="pk-input" id="a-new" name="new" type="password" autocomplete="new-password" minlength="12" required aria-describedby="a-new-help">
+                        <button type="button" class="pk-iconbtn" data-pk-password aria-pressed="false" aria-label="Passwort anzeigen">{{icon "eye"}}</button>
+                    </div>
+                    <span class="pk-help" id="a-new-help">Mindestens 12 Zeichen.</span>
+                    {{template "err" "new"}}
+                </div>
+                <div class="pk-field">
+                    <label class="pk-label pk-label--required" for="a-rep">Neues Passwort wiederholen</label>
+                    <div class="pk-inputwrap">
+                        <input class="pk-input" id="a-rep" name="repeat" type="password" autocomplete="new-password" required>
+                        <button type="button" class="pk-iconbtn" data-pk-password aria-pressed="false" aria-label="Passwort anzeigen">{{icon "eye"}}</button>
+                    </div>
+                    {{template "err" "repeat"}}
+                </div>
+                <div class="pk-actions pk-actions--end pk-form__wide"><button type="submit" class="pk-btn">Passwort ändern</button></div>
+            </form>
+        </section>
+    </div>
+</div>
+{{end}}
+
+{{/* a number field: dict "ID" "Name" "Value" "Label" "Min" "Max" "Help" (required: the API wants a number) */}}
+{{define "settings-number"}}
+<div class="pk-field">
+    <label class="pk-label pk-label--required" for="{{.ID}}">{{.Label}}</label>
+    <input class="pk-input" id="{{.ID}}" name="{{.Name}}" type="number" min="{{.Min}}" max="{{.Max}}" value="{{.Value}}" required{{if .Help}} aria-describedby="{{.ID}}-help"{{end}}>
+    {{- if .Help}}
+    <span class="pk-help" id="{{.ID}}-help">{{.Help}}</span>
+    {{- end}}
+    {{template "err" .Name}}
+</div>
+{{end}}
+
+{{/* one row of the conditional forwarding: dict "I" (index, "N" in the template) "Domain" "Upstream" */}}
+{{define "settings-forward"}}
+<div class="dns-forward" data-forward>
+    <div class="pk-field">
+        <input class="pk-input pk-mono" name="conditional.{{.I}}.domain" type="text" aria-label="Domain" placeholder="heim.example.com" spellcheck="false" autocapitalize="none" value="{{.Domain}}">
+        {{template "err" (printf "conditional.%v.domain" .I)}}
+    </div>
+    <div class="pk-field">
+        <input class="pk-input pk-mono" name="conditional.{{.I}}.upstream" type="text" aria-label="Server" placeholder="192.0.2.1" spellcheck="false" autocapitalize="none" value="{{.Upstream}}">
+        {{template "err" (printf "conditional.%v.upstream" .I)}}
+    </div>
+    <button type="button" class="pk-iconbtn pk-iconbtn--red" data-forward-remove aria-label="Weiterleitung entfernen" data-pk-tip="Entfernen">{{icon "trash"}}</button>
 </div>
 {{end}}
