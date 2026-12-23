@@ -17,6 +17,18 @@
 
 /* --- log ---------------------------------------------------------------- */
 
+/* missing block "long values in a table": a domain, an answer or a rule wraps anywhere
+   instead of pushing the table wider than the page */
+.dns-log-table :is(.pk-mono, .pk-link) { overflow-wrap: anywhere; }
+/* missing block "filter row": several searches and a choice in the head of a table share
+   the row and wrap one by one on narrow screens */
+.dns-log-filters { flex: 1; }
+.dns-log-filters > .pk-search { flex: 1 1 220px; }
+/* missing block "column only on wide screens": the answer is the least needed column; between
+   the stacked cards and a wide screen it gives its room to the others */
+@media (min-width: 641px) and (max-width: 1439px) { .dns-log-answer { display: none; } }
+/* missing block "area reloads": the rows dim while a filter loads (after 150 ms, no flicker) */
+[data-log-body][aria-busy="true"] { opacity: .55; transition: opacity .15s .15s; }
 
 /* --- lists -------------------------------------------------------------- */
 
@@ -46,6 +58,14 @@
 
 /* --- clients ------------------------------------------------------------ */
 
+/* missing block "dependent options": what only applies when the box above is (not) ticked,
+   set in under it */
+.dns-client-sub { padding-left: var(--pk-space-4); border-left: 2px solid var(--pk-line); }
+.dns-client-sub .dns-client-sub { gap: var(--pk-space-2) var(--pk-space-5); }
+/* the service groups side by side in the dialog */
+.dns-client-services { --pk-min: 180px; }
+/* the sections of the dialog apart from each other */
+.dns-client-form { gap: var(--pk-space-6); }
 
 /* --- settings ----------------------------------------------------------- */
 
