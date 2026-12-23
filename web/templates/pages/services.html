@@ -1,6 +1,40 @@
-{{/* placeholder: this page is being moved to PK95 Design */}}
+{{/* Dienste (Core: internal/modules/dnsserver/services.templ). One form for all groups, "Speichern" in the
+     save bar bottom right replaces the selection (static/pages/services.js). servicesPage */}}
 {{define "content"}}
+{{- $d := .Data}}
 <div class="pk-stack" data-page>
-    <div class="pk-pagehead"><div><h1>{{.Title}}</h1></div></div>
+    <div class="pk-pagehead"><div><h1>Dienste</h1><p>Blockiert ganze Dienste für das ganze Netz. Einzelne Clients können eigene Dienste haben.</p></div></div>
+    {{- if $d.Error}}{{template "load-error" $d.Error}}
+    {{- else if not $d.Groups}}
+    <div class="pk-empty">{{icon "lock"}}<div><b>Keine Dienste</b><p>Diese Version von PK95 DNS kennt keine Dienste zum Blockieren.</p></div></div>
+    {{- else}}
+    <form class="pk-stack" data-form="services" data-services-form data-saved="{{json $d.Blocked}}">
+        <div class="pk-grid">
+            {{- range $d.Groups}}
+            {{- $all := eq .On (len .Services)}}
+            <section class="pk-panel" data-group="{{.Key}}" aria-labelledby="g-{{.Key}}">
+                <div class="pk-panel__head">
+                    <h2 class="pk-panel__title" id="g-{{.Key}}">{{.Label}}</h2>
+                    <div class="pk-actions">
+                        <span class="pk-muted" data-group-count>{{.On}} von {{len .Services}} gesperrt</span>
+                        <button type="button" class="pk-btn pk-btn--plain pk-btn--small" data-group-toggle data-label="{{.Label}}"
+                            aria-label="{{if $all}}Keinen Dienst in {{.Label}} sperren{{else}}Alle Dienste in {{.Label}} sperren{{end}}">{{if $all}}Keinen{{else}}Alle{{end}}</button>
+                    </div>
+                </div>
+                <div class="pk-grid dns-services__list">
+                    {{- range .Services}}
+                    <label class="pk-check"><input type="checkbox" name="blocked" value="{{.ID}}"{{if .On}} checked{{end}}><span>{{.Name}}</span></label>
+                    {{- end}}
+                </div>
+            </section>
+            {{- end}}
+        </div>
+        {{template "err" "blocked"}}
+        <div class="pk-panel dns-savebar">
+            <span role="status" data-services-count>{{$d.Count}}</span>
+            <button type="submit" class="pk-btn">Speichern</button>
+        </div>
+    </form>
+    {{- end}}
 </div>
 {{end}}
