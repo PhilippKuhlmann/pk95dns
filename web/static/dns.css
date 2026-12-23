@@ -1,0 +1,51 @@
+/*
+ * PK95 DNS: the little the PK95 Design blocks leave to the app. Colours only via var(--pk-…).
+ * Each page has its own section below; a rule that a missing design block replaces is marked
+ * "missing block" (listed in the PR).
+ */
+
+/* --- shared ------------------------------------------------------------- */
+
+/* padding of content in a flush panel */
+.dns-pad { padding: var(--pk-space-4); }
+/* a panel that would be too wide with a short form */
+.dns-narrow { max-width: 780px; }
+.dns-w40 { width: 40%; }
+
+/* --- overview ----------------------------------------------------------- */
+
+
+/* --- log ---------------------------------------------------------------- */
+
+
+/* --- lists -------------------------------------------------------------- */
+
+/* the address under a list's name: one line, the tooltip shows all of it */
+.dns-url { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* missing block "choice cards": the known lists in the dialog, one click fills the form */
+.dns-catalog { --pk-min: 220px; }
+.dns-catalog__item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding: 10px 12px;
+    border: 1px solid var(--pk-line); border-radius: var(--pk-radius); background: var(--pk-panel); color: var(--pk-ink); font: inherit; text-align: left; cursor: pointer; }
+.dns-catalog__item:hover { border-color: var(--pk-blue); background: var(--pk-hover); }
+.dns-catalog__item[aria-pressed="true"] { border-color: var(--pk-blue); background: var(--pk-blue-bg); }
+.dns-catalog__item small { flex-basis: 100%; color: var(--pk-muted); font-size: var(--pk-text-small); }
+
+
+/* --- rules -------------------------------------------------------------- */
+
+
+/* --- records ------------------------------------------------------------ */
+
+
+/* --- services ----------------------------------------------------------- */
+
+
+/* --- countries ---------------------------------------------------------- */
+
+
+/* --- clients ------------------------------------------------------------ */
+
+
+/* --- settings ----------------------------------------------------------- */
+

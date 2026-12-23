@@ -310,7 +310,7 @@ func TestDemoBannerAndLoginHint(t *testing.T) {
 			}
 		}
 		w = e.do("GET", "/account", nil)
-		if !strings.Contains(w.Body.String(), `x-data="pk95Passkeys"`) { // the kit page shows the 403's text itself
+		if !strings.Contains(w.Body.String(), `data-passkeys`) { // the page shows the 403's text itself (dns.js)
 			t.Errorf("demo %v: account page", demo)
 		}
 	}
