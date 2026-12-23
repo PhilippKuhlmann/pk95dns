@@ -14,6 +14,10 @@
 
 /* --- overview ----------------------------------------------------------- */
 
+/* missing block "Rangliste mit langen Namen": a long domain wraps instead of pushing the count
+   out of the card; the count with its note stays in one piece on the right */
+.dns-rank__name { min-width: 0; overflow-wrap: anywhere; }
+.dns-rank__count { flex: none; white-space: nowrap; }
 
 /* --- log ---------------------------------------------------------------- */
 
