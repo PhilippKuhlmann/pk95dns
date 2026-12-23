@@ -1,6 +1,281 @@
-{{/* placeholder: this page is being moved to PK95 Design */}}
+{{/* DNS-Einträge (Core: internal/modules/dnsserver/records.templ). Behaviour: static/pages/records.js. recordsPage */}}
 {{define "content"}}
+{{- $d := .Data}}
 <div class="pk-stack" data-page>
-    <div class="pk-pagehead"><div><h1>{{.Title}}</h1></div></div>
+    <div class="pk-pagehead">
+        <div><h1>DNS-Einträge</h1><p>Eigene Zonen und Einträge beantwortet PK95 DNS selbst, vor Filtern und Upstreams. Sie gelten auch, wenn der Schutz pausiert ist.</p></div>
+        <div class="pk-actions">
+            <button type="button" class="pk-btn pk-btn--plain" data-zone-new>{{icon "plus"}} Zone hinzufügen</button>
+            <button type="button" class="pk-btn" data-record-new>{{icon "plus"}} Eintrag hinzufügen</button>
+        </div>
+    </div>
+    {{- if $d.Error}}{{template "load-error" $d.Error}}{{end}}
+
+    {{- /* zones */}}
+    {{- if or (not $d.Error) $d.Zones}}
+    <section class="pk-panel pk-panel--flush" data-zones>
+        <div class="pk-panel__head">
+            <div><h2 class="pk-panel__title">Zonen</h2><p class="pk-muted">Für Namen in einer aktiven Zone antwortet PK95 DNS allein (autoritativ). Einträge ohne Zone gelten nur für genau ihren Namen, alle anderen Namen gehen weiter an die Upstreams.</p></div>
+        </div>
+        {{- if not $d.Zones}}
+        <div class="dns-pad"><div class="pk-empty">{{icon "globe"}}<div><b>Noch keine Zonen</b><p>In einer Zone wie muster.internal beantwortet PK95 DNS alle Namen darunter selbst. Einzelne Einträge funktionieren auch ohne Zone.</p></div><button type="button" class="pk-btn pk-btn--plain" data-zone-new>{{icon "plus"}} Zone hinzufügen</button></div></div>
+        {{- else}}
+        <div class="pk-tablewrap">
+            <table class="pk-table pk-table--stack" id="zones">
+                <thead>
+                    <tr>
+                        <th><button type="button">Zone</button></th>
+                        <th class="pk-table__num"><button type="button">Einträge</button></th>
+                        <th class="dns-col-wide"><button type="button">Seriennummer</button></th>
+                        <th><button type="button">Nameserver</button></th>
+                        <th class="pk-table__num"><button type="button">TTL</button></th>
+                        <th>Aktiv</th>
+                        <th><span class="pk-sr">Aktionen</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{- range $d.Zones}}
+                    <tr{{if not .Enabled}} class="pk-table__off"{{end}} data-zone="{{json .}}">
+                        <td data-value="{{.Name}}">
+                            <a class="pk-mono" href="{{$d.ZoneLink .ID}}" data-zone-show="{{.ID}}" data-pk-tip="Einträge dieser Zone zeigen"{{if $d.ZoneOn .ID}} aria-current="true"{{end}}>{{recordsBreak .Name}}</a>
+                            {{- if $d.PublicZone .Name}}
+                            <small><span class="pk-badge pk-badge--yellow">Öffentliche Domain</span> Namen, die hier fehlen, sind im Netz nicht erreichbar, auch wenn es sie im Internet gibt.</small>
+                            {{- end}}
+                        </td>
+                        <td data-label="Einträge" class="pk-table__num" data-value="{{.RecordCount}}">{{num .RecordCount}}</td>
+                        <td data-label="Seriennummer" class="pk-mono dns-col-wide">{{.Serial}}</td>
+                        <td data-label="Nameserver" class="pk-mono">{{recordsBreak .PrimaryNS}}</td>
+                        <td data-label="TTL" class="pk-table__num" data-value="{{.TTL}}">{{.TTL}}</td>
+                        <td data-label="Aktiv"><button type="button" class="pk-switch" role="switch" aria-checked="{{.Enabled}}" aria-label="Zone {{.Name}} aktiv" data-zone-toggle></button></td>
+                        <td class="pk-table__act">
+                            <button type="button" class="pk-iconbtn" aria-label="Zone {{.Name}} bearbeiten" data-pk-tip="Bearbeiten" data-zone-edit>{{icon "pencil"}}</button>
+                            <button type="button" class="pk-iconbtn pk-iconbtn--red" aria-label="Zone {{.Name}} entfernen" data-pk-tip="Entfernen" data-zone-delete>{{icon "trash"}}</button>
+                        </td>
+                    </tr>
+                    {{- end}}
+                </tbody>
+            </table>
+        </div>
+        {{- end}}
+    </section>
+    {{- end}}
+
+    {{- /* conditional forwarding: shown here, changed under Einstellungen */}}
+    {{- if $d.ForwardsOK}}
+    <section class="pk-panel pk-panel--flush" id="weiterleitungen" data-forwards>
+        <div class="pk-panel__head">
+            <div><h2 class="pk-panel__title">Weiterleitungen</h2><p class="pk-muted">Anfragen für diese Domains und ihre Subdomains beantwortet PK95 DNS nicht selbst, sondern fragt den genannten Server, etwa den Router für die Namen im Heimnetz.</p></div>
+            <a class="pk-btn pk-btn--plain pk-btn--small" href="/settings#weiterleitung">{{icon "cog"}} In den Einstellungen bearbeiten</a>
+        </div>
+        {{- if not $d.Forwards}}
+        <div class="dns-pad"><div class="pk-empty">{{icon "arrow-right"}}<div><b>Keine Weiterleitungen</b><p>Eine Weiterleitung schickt die Anfragen für eine Domain wie muster.internal an einen anderen DNS-Server, etwa 192.0.2.1.</p></div><a class="pk-btn pk-btn--plain" href="/settings#weiterleitung">{{icon "plus"}} In den Einstellungen anlegen</a></div></div>
+        {{- else}}
+        <div class="pk-tablewrap">
+            <table class="pk-table pk-table--stack" id="forwards">
+                <thead><tr><th><button type="button">Domain</button></th><th><button type="button">Server</button></th></tr></thead>
+                <tbody>
+                    {{- range $d.Forwards}}
+                    <tr data-forward>
+                        <td class="pk-mono" data-value="{{.Domain}}">{{recordsBreak .Domain}}</td>
+                        <td data-label="Server" class="pk-mono" data-value="{{.Upstream}}">{{recordsBreak .Upstream}}</td>
+                    </tr>
+                    {{- end}}
+                </tbody>
+            </table>
+        </div>
+        {{- end}}
+    </section>
+    {{- end}}
+
+    {{- /* records */}}
+    <section class="pk-panel pk-panel--flush" data-records>
+        <div class="pk-panel__head">
+            <h2 class="pk-panel__title">Einträge</h2>
+            <div class="pk-actions dns-filters" role="search" aria-label="Einträge filtern">
+                <select class="pk-input" aria-label="Zone" data-filter="zone">
+                    <option value=""{{if eq $d.Zone ""}} selected{{end}}>Alle Einträge</option>
+                    <option value="0"{{if eq $d.Zone "0"}} selected{{end}}>Einzeleinträge</option>
+                    {{- range $d.Zones}}
+                    <option value="{{.ID}}"{{if $d.ZoneOn .ID}} selected{{end}}>{{.Name}}</option>
+                    {{- end}}
+                </select>
+                <select class="pk-input" aria-label="Typ" data-filter="type">
+                    <option value=""{{if eq $d.Type ""}} selected{{end}}>Alle Typen</option>
+                    {{- range $d.Types}}
+                    <option value="{{.}}"{{if eq $d.Type .}} selected{{end}}>{{.}}</option>
+                    {{- end}}
+                </select>
+                <label class="pk-search">{{icon "search"}}<span class="pk-sr">Einträge suchen</span><input class="pk-input" id="records-q" type="search" placeholder="Name oder Wert enthält …" value="{{$d.Q}}" spellcheck="false" autocomplete="off" autocapitalize="none" data-filter="q"></label>
+                {{- if $d.Filtered}}
+                <button type="button" class="pk-link" data-filter-reset>Filter zurücksetzen</button>
+                {{- end}}
+            </div>
+        </div>
+        {{- if $d.Rows}}
+        <div class="pk-tablewrap">
+            <table class="pk-table pk-table--stack" id="records">
+                <thead>
+                    <tr>
+                        <th><button type="button">Name</button></th>
+                        <th><button type="button">Typ</button></th>
+                        <th><button type="button">Wert</button></th>
+                        <th class="pk-table__num"><button type="button">TTL</button></th>
+                        <th>Aktiv</th>
+                        <th><span class="pk-sr">Aktionen</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{- range $d.Rows}}
+                    <tr{{if not .Enabled}} class="pk-table__off"{{end}} data-record="{{json .}}">
+                        <td data-value="{{.Name}}">
+                            <span class="pk-mono">{{recordsBreak .Name}}</span>
+                            {{- if eq .ManagedBy "core"}} <span class="pk-tag" data-pk-tip="Von PK95 Core für eine ausgerollte App angelegt" data-record-core>von Core<span class="pk-sr">: für eine ausgerollte App angelegt</span></span>{{end}}
+                            <small>{{if .ZoneID}}Zone {{end}}{{recordsBreak ($d.ZoneLabel .ZoneID)}}</small>
+                        </td>
+                        <td data-label="Typ" data-value="{{.Type}}">
+                            <span class="pk-tag pk-mono">{{.Type}}</span>
+                            {{- if .PTR}} <span class="pk-tag" data-pk-tip="Rückwärtsauflösung eingeschaltet">+PTR<span class="pk-sr">: Rückwärtsauflösung eingeschaltet</span></span>{{end}}
+                        </td>
+                        <td data-label="Wert" data-value="{{.Value}}">
+                            {{- if eq .Type "TXT"}}
+                            <span class="pk-mono" data-pk-tip="{{.Value}}">{{recordsBreak (recordsShort .Value 120)}}</span>
+                            {{- else}}
+                            <span class="pk-mono">{{recordsBreak .Value}}</span>
+                            {{- end}}
+                            {{- if eq .Type "MX"}}
+                            <small><span class="pk-tag">Priorität {{.Priority}}</span></small>
+                            {{- else if eq .Type "SRV"}}
+                            <small><span class="pk-tag">Priorität {{.Priority}}</span> <span class="pk-tag">Gewicht {{.Weight}}</span> <span class="pk-tag">Port {{.Port}}</span></small>
+                            {{- end}}
+                        </td>
+                        <td data-label="TTL" class="pk-table__num" data-value="{{.TTL}}">{{.TTL}}</td>
+                        <td data-label="Aktiv"><button type="button" class="pk-switch" role="switch" aria-checked="{{.Enabled}}" aria-label="{{.Name}} {{.Type}} aktiv" data-record-toggle></button></td>
+                        <td class="pk-table__act">
+                            <button type="button" class="pk-iconbtn" aria-label="{{.Name}} {{.Type}} bearbeiten" data-pk-tip="Bearbeiten" data-record-edit>{{icon "pencil"}}</button>
+                            <button type="button" class="pk-iconbtn pk-iconbtn--red" aria-label="{{.Name}} {{.Type}} löschen" data-pk-tip="Löschen" data-record-delete>{{icon "trash"}}</button>
+                        </td>
+                    </tr>
+                    {{- end}}
+                </tbody>
+            </table>
+        </div>
+        <div class="pk-panel__foot"><span role="status">{{if eq (len $d.Rows) 1}}1 Eintrag{{else}}{{num (len $d.Rows)}} Einträge{{end}}{{if $d.Filtered}} passen zu den Filtern{{end}}</span></div>
+        {{- else if $d.Filtered}}
+        <div class="dns-pad"><div class="pk-empty">{{icon "search"}}<div><b>Keine passenden Einträge</b><p>Ändere die Filter oder setze sie zurück.</p></div><button type="button" class="pk-btn pk-btn--plain" data-filter-reset>Filter zurücksetzen</button></div></div>
+        {{- else if not $d.Error}}
+        <div class="dns-pad"><div class="pk-empty">{{icon "list"}}<div><b>Noch keine DNS-Einträge</b><p>Damit erreichst du Geräte im Netz über einen Namen, etwa nas.muster.internal statt 192.0.2.10. Neben A- und AAAA-Einträgen gehen CNAME, MX, TXT, SRV und PTR.</p></div><button type="button" class="pk-btn" data-record-new>{{icon "plus"}} Eintrag hinzufügen</button></div></div>
+        {{- end}}
+    </section>
+
+    {{- /* the zone form */}}
+    <dialog class="pk-dialog pk-dialog--wide" id="zone-dialog" aria-labelledby="zone-dialog-title" data-zone-dialog>
+        <div class="pk-dialog__head">
+            <h2 class="pk-dialog__title" id="zone-dialog-title">Zone hinzufügen</h2>
+            <button type="button" class="pk-iconbtn" data-pk-close aria-label="Schließen">{{icon "x"}}</button>
+        </div>
+        <form novalidate data-zone-form>
+            <div class="pk-dialog__body pk-stack">
+                <p class="pk-muted">Für alle Namen in einer aktiven Zone antwortet PK95 DNS allein: Was hier nicht eingetragen ist, gibt es im Netz nicht. Vorhandene Einzeleinträge unter dem Zonennamen wandern beim Anlegen in die Zone.</p>
+                <div class="pk-form">
+                    <div class="pk-field pk-form__wide">
+                        <label class="pk-label pk-label--required" for="z-name">Zonenname</label>
+                        <input class="pk-input pk-mono" id="z-name" name="name" type="text" placeholder="muster.internal" spellcheck="false" autocapitalize="none" autocomplete="off" required>
+                        <span class="pk-help">Etwa muster.internal oder für Rückwärtsauflösung 2.0.192.in-addr.arpa.</span>
+                        {{template "err" "name"}}
+                    </div>
+                    <div class="pk-field">
+                        <label class="pk-label" for="z-ttl">TTL (Sekunden)</label>
+                        <input class="pk-input" id="z-ttl" name="ttl" type="text" inputmode="numeric" autocomplete="off">
+                        <span class="pk-help">Für SOA, NS und negative Antworten. 0 bis 604800.</span>
+                        {{template "err" "ttl"}}
+                    </div>
+                    <div class="pk-field">
+                        <label class="pk-label" for="z-ns">Primärer Nameserver</label>
+                        <input class="pk-input pk-mono" id="z-ns" name="primary_ns" type="text" placeholder="ns.muster.internal" spellcheck="false" autocapitalize="none" autocomplete="off">
+                        <span class="pk-help">Name im SOA- und NS-Eintrag. Leer: ns.&lt;Zone&gt;.</span>
+                        {{template "err" "primary_ns"}}
+                    </div>
+                    <div class="pk-note pk-note--yellow pk-form__wide" role="note" hidden data-zone-public><div><b>Öffentliche Domain</b><span data-zone-public-text></span></div></div>
+                    <label class="pk-check pk-form__wide"><input type="checkbox" name="enabled" value="1" checked><span>Aktiv<small>Eine ausgeschaltete Zone beantwortet nichts; ihre Namen gehen dann wie gewohnt an die Upstreams.</small></span></label>
+                </div>
+            </div>
+            <div class="pk-dialog__foot">
+                <button type="button" class="pk-btn pk-btn--plain" data-pk-close>Abbrechen</button>
+                <button type="submit" class="pk-btn">Speichern</button>
+            </div>
+        </form>
+    </dialog>
+
+    {{- /* the record form; records.js shows the fields of the chosen type (data-types) */}}
+    <dialog class="pk-dialog pk-dialog--wide" id="record-dialog" aria-labelledby="record-dialog-title" data-record-dialog>
+        <div class="pk-dialog__head">
+            <h2 class="pk-dialog__title" id="record-dialog-title"><span data-record-title>Eintrag hinzufügen</span> <span class="pk-tag" hidden data-record-core>von Core</span></h2>
+            <button type="button" class="pk-iconbtn" data-pk-close aria-label="Schließen">{{icon "x"}}</button>
+        </div>
+        <form novalidate data-record-form>
+            <div class="pk-dialog__body pk-stack">
+                <p class="pk-muted" hidden data-record-core>PK95 Core hat diesen Eintrag für eine ausgerollte App angelegt und setzt ihn auf die neue LAN-IP, wenn sie sich ändert.</p>
+                {{template "err" "managed_by"}}
+                <div class="pk-form">
+                    <div class="pk-field">
+                        <label class="pk-label" for="r-type">Typ</label>
+                        <select class="pk-input" id="r-type" name="type">
+                            <option value="A">A – IPv4-Adresse</option>
+                            <option value="AAAA">AAAA – IPv6-Adresse</option>
+                            <option value="CNAME">CNAME – Alias auf einen anderen Namen</option>
+                            <option value="MX">MX – Mailserver</option>
+                            <option value="TXT">TXT – Text</option>
+                            <option value="SRV">SRV – Dienst mit Port</option>
+                            <option value="PTR">PTR – Rückwärtsauflösung</option>
+                        </select>
+                        {{template "err" "type"}}
+                    </div>
+                    <div class="pk-field">
+                        <label class="pk-label" for="r-ttl">TTL (Sekunden)</label>
+                        <input class="pk-input" id="r-ttl" name="ttl" type="text" inputmode="numeric" autocomplete="off">
+                        <span class="pk-help">Wie lange Geräte die Antwort zwischenspeichern. Standard 300.</span>
+                        {{template "err" "ttl"}}
+                    </div>
+                    <div class="pk-field pk-form__wide">
+                        <label class="pk-label pk-label--required" for="r-name">Name</label>
+                        <input class="pk-input pk-mono" id="r-name" name="name" type="text" placeholder="nas.muster.internal" spellcheck="false" autocapitalize="none" autocomplete="off" required>
+                        <span class="pk-help" data-name-help></span>
+                        {{template "err" "name"}}
+                    </div>
+                    <div class="pk-field" data-types="MX SRV">
+                        <label class="pk-label" for="r-prio">Priorität</label>
+                        <input class="pk-input" id="r-prio" name="priority" type="text" inputmode="numeric" autocomplete="off">
+                        <span class="pk-help">Kleinere Zahl wird zuerst genutzt.</span>
+                        {{template "err" "priority"}}
+                    </div>
+                    <div class="pk-field" data-types="SRV">
+                        <label class="pk-label" for="r-weight">Gewicht</label>
+                        <input class="pk-input" id="r-weight" name="weight" type="text" inputmode="numeric" autocomplete="off">
+                        <span class="pk-help">Verteilung bei gleicher Priorität.</span>
+                        {{template "err" "weight"}}
+                    </div>
+                    <div class="pk-field" data-types="SRV">
+                        <label class="pk-label pk-label--required" for="r-port">Port</label>
+                        <input class="pk-input" id="r-port" name="port" type="text" inputmode="numeric" placeholder="389" autocomplete="off" required>
+                        <span class="pk-help">1 bis 65535.</span>
+                        {{template "err" "port"}}
+                    </div>
+                    <div class="pk-field pk-form__wide">
+                        <label class="pk-label pk-label--required" for="r-value" data-value-label>Adresse</label>
+                        <input class="pk-input pk-mono" id="r-value" name="value" type="text" spellcheck="false" autocapitalize="none" autocomplete="off" required data-types="A AAAA CNAME MX SRV PTR">
+                        <textarea class="pk-input pk-mono" id="r-text" name="value" rows="3" maxlength="4000" spellcheck="false" placeholder="v=spf1 mx -all" required data-types="TXT"></textarea>
+                        <span class="pk-help" data-value-help></span>
+                        {{template "err" "value"}}
+                    </div>
+                    <label class="pk-check pk-form__wide" data-types="A AAAA"><input type="checkbox" name="ptr" value="1"><span>Rückwärtsauflösung (PTR)<small>PK95 DNS beantwortet auch die Frage, welcher Name zu dieser Adresse gehört. Ein eigener PTR-Eintrag für die Adresse hat Vorrang.</small>{{template "err" "ptr"}}</span></label>
+                    <label class="pk-check pk-form__wide"><input type="checkbox" name="enabled" value="1" checked><span>Aktiv</span></label>
+                </div>
+            </div>
+            <div class="pk-dialog__foot">
+                <button type="button" class="pk-btn pk-btn--plain" data-pk-close>Abbrechen</button>
+                <button type="submit" class="pk-btn">Speichern</button>
+            </div>
+        </form>
+    </dialog>
 </div>
 {{end}}
