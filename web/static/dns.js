@@ -141,6 +141,9 @@
     // fail: field errors of a 422 at their fields (the API's keys, mapped by map), everything
     // else as a message
     function fail(e, form, map = (k) => k) {
+        // pk95-ui forgets a dialog's changes on submit; refused, they are still unsaved
+        const dialog = form?.closest?.('dialog[open]');
+        if (dialog) dialog.dataset.dirty = '1';
         const fields = e?.status === 422 && e.data && typeof e.data === 'object' ? e.data.fields : null;
         if (form && fields && Object.keys(fields).length > 0) {
             const rest = Object.entries(fields).filter(([k, v]) => !fieldError(form, map(k), v)).map(([, v]) => v);
@@ -220,10 +223,10 @@
         scheduleRefresh();
     }
 
-    // pageBusy: a dialog, unsaved input, a hidden tab or a focused field: the page is not
-    // replaced by itself now.
+    // pageBusy: a dialog, an open menu, unsaved input, a hidden tab or a focused field: the page
+    // is not replaced by itself now.
     function pageBusy() {
-        if (document.hidden || document.querySelector('dialog[open]') || unsaved()) return true;
+        if (document.hidden || document.querySelector('dialog[open], [data-page] details[open]') || unsaved()) return true;
         const a = document.activeElement;
         return !!(a && a.closest('[data-page]') && a.matches('input, select, textarea, .pk-combo *'));
     }
