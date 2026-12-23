@@ -1,6 +1,7 @@
 // Package web holds the standalone web interface, embedded into the binary: the page
-// templates (Go html/template), the app's own script and the PK95 UI kit (ui/, a copy of
-// ui-kit/dist of a PK95 Core release).
+// templates (Go html/template), the app's own scripts and styles (static/), and the PK95
+// Design package (ui/, an unchanged copy of pk95design/ui with only this app's logo and
+// drawing).
 package web
 
 import "embed"

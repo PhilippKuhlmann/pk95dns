@@ -47,7 +47,10 @@ internal/demo           demo sample data (PK95 Core's DnsDemo), generated traffi
                         downloads, upstream test and health, GeoIP and reverse DNS
 internal/netguard       the one gate for every dial, listen and lookup; closed in demo mode (a test
                         fails on network code that goes around it)
-web/                    standalone SPA (vanilla JS, embedded): index.html, app.js, style.css
+internal/api/ui.go,     standalone web interface in PK95 Design: page server (templates from the API),
+  page_<page>.go        login, error pages; one data loader per page
+web/                    embedded: templates/, static/dns.js + static/pages/<page>.js (plain JS),
+                        static/dns.css, ui/ (the PK95 Design package, an unchanged copy)
 ```
 
 Dependencies: `github.com/miekg/dns`, `modernc.org/sqlite`, `golang.org/x/crypto/bcrypt`,
