@@ -37,6 +37,18 @@
 
 /* --- records ------------------------------------------------------------ */
 
+/* missing block "filter bar": dropdowns and the search side by side in the head of a table,
+   as wide as their words, two in a row on a phone (pk95-ui wraps each select in .pk-combo) */
+.dns-filters { flex: 1 1 auto; justify-content: flex-end; }
+.dns-filters > :is(.pk-combo, select) { flex: 1 1 130px; max-width: 208px; }
+.dns-filters .pk-combo__button { min-height: 38px; padding-block: 6px; }
+.dns-filters > .pk-search { flex: 1 1 200px; }
+@media (max-width: 640px) { .dns-filters > :is(.pk-combo, select, .pk-search) { max-width: none; } }
+
+/* missing block "column priority": a column that gives way on a tablet, so the actions stay
+   in sight without scrolling sideways (the cards under 640 px show it again) */
+@media (min-width: 641px) and (max-width: 1023px) { .pk-table .dns-col-wide { display: none; } }
+
 
 /* --- services ----------------------------------------------------------- */
 
