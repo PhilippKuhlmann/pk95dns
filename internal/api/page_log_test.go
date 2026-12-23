@@ -91,7 +91,7 @@ func TestLogPageRows(t *testing.T) {
 		}
 	}
 	// the query of the root gets no quick rule
-	if row := regexp.MustCompile(`(?s)<tr>\s*<td><span[^>]*>[^<]*</span></td>\s*<td data-label="Client">\s*<button[^>]*data-log-client="192.0.2.45".*?</tr>`).FindString(body); row == "" || strings.Contains(row, "data-log-quick") {
+	if row := regexp.MustCompile(`(?s)<tr>\s*<td><span[^>]*><span class="dns-log-day">[^<]*</span>[^<]*</span></td>\s*<td data-label="Client">\s*<button[^>]*data-log-client="192.0.2.45".*?</tr>`).FindString(body); row == "" || strings.Contains(row, "data-log-quick") {
 		t.Errorf("root query row: %q", row)
 	}
 	// newest first; no more rows than 50, so no "Mehr laden"

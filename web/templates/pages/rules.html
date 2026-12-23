@@ -7,7 +7,7 @@
     </div>
     {{- if $d.Error}}{{template "load-error" $d.Error}}{{end}}
 
-    <div class="pk-grid" style="--pk-min: 420px">
+    <div class="dns-rules-grid">
         <section class="pk-panel">
             {{- /* PUT /api/rules replaces the whole text: without the stored rules there is nothing to edit */}}
             {{- if $d.Error}}

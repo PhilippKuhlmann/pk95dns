@@ -28,7 +28,7 @@
                     <tr>
                         <th><button type="button">Name</button></th>
                         <th class="pk-table__num"><button type="button">Regeln</button></th>
-                        <th><button type="button">Stand</button></th>
+                        <th class="dns-col-800"><button type="button">Stand</button></th>
                         <th>Aktiv</th>
                         <th><span class="pk-sr">Aktionen</span></th>
                     </tr>
@@ -38,7 +38,7 @@
                     <tr{{if not .Enabled}} class="pk-table__off"{{end}} data-list="{{json .}}">
                         <td>{{.Name}}<small class="pk-mono dns-url" data-pk-tip="{{.URL}}">{{.URL}}</small>{{if .LastError}}<small class="pk-error" data-list-error>{{icon "warn"}} {{.LastError}}</small>{{end}}</td>
                         <td data-label="Regeln" class="pk-table__num" data-value="{{.RuleCount}}">{{num .RuleCount}}</td>
-                        <td data-label="Stand" data-value="{{.UpdatedAt}}">
+                        <td data-label="Stand" class="dns-col-800" data-value="{{.UpdatedAt}}">
                             {{- if .Updating}}<span class="pk-badge pk-badge--blue pk-badge--busy">Wird geladen</span>
                             {{- else if .LastError}}<span class="pk-badge pk-badge--red">Fehler</span>
                             {{- else if .UpdatedAt}}{{dateTime .UpdatedAt}}

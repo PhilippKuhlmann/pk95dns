@@ -27,7 +27,7 @@
                         <th aria-sort="ascending"><button type="button">Name</button></th>
                         <th><button type="button">Adressen</button></th>
                         <th><button type="button">Filter</button></th>
-                        <th><button type="button">SafeSearch</button></th>
+                        <th class="dns-col-800"><button type="button">SafeSearch</button></th>
                         <th><button type="button">Dienste</button></th>
                         <th><span class="pk-sr">Aktionen</span></th>
                     </tr>
@@ -38,7 +38,7 @@
                         <td class="dns-nowrap">{{.Name}}</td>
                         <td data-label="Adressen" class="pk-mono dns-nowrap">{{range $i, $id := .IDs}}{{if $i}}<br>{{end}}{{$id}}{{end}}</td>
                         <td data-label="Filter">{{if .UseGlobalSettings}}<span class="pk-muted">Global</span>{{else if .FilteringEnabled}}<span class="pk-state pk-state--green">An</span>{{else}}<span class="pk-state">Aus</span>{{end}}</td>
-                        <td data-label="SafeSearch">{{if .UseGlobalSettings}}<span class="pk-muted">Global</span>{{else if .SafeSearch.Enabled}}<span class="pk-state pk-state--green">An</span>{{else}}<span class="pk-state">Aus</span>{{end}}</td>
+                        <td data-label="SafeSearch" class="dns-col-800">{{if .UseGlobalSettings}}<span class="pk-muted">Global</span>{{else if .SafeSearch.Enabled}}<span class="pk-state pk-state--green">An</span>{{else}}<span class="pk-state">Aus</span>{{end}}</td>
                         <td data-label="Dienste">{{if .UseGlobalServices}}<span class="pk-muted">Global</span>{{else if not .BlockedServices}}<span class="pk-muted">Keine blockiert</span>{{else}}{{.Services}}{{end}}</td>
                         <td class="pk-table__act">
                             <button type="button" class="pk-iconbtn" aria-label="{{.Name}} bearbeiten" data-pk-tip="Bearbeiten" data-client-edit>{{icon "pencil"}}</button>
@@ -71,8 +71,8 @@
                         <th><button type="button">Adresse</button></th>
                         <th><button type="button">Hostname</button></th>
                         <th class="pk-table__num" aria-sort="descending"><button type="button">Anfragen</button></th>
-                        <th class="pk-table__num"><button type="button">Blockiert</button></th>
-                        <th><button type="button">Zuletzt</button></th>
+                        <th class="pk-table__num dns-col-800"><button type="button">Blockiert</button></th>
+                        <th class="dns-col-1280"><button type="button">Zuletzt</button></th>
                         <th><span class="pk-sr">Aktionen</span></th>
                     </tr>
                 </thead>
@@ -80,10 +80,10 @@
                     {{- range $d.Recent}}
                     <tr>
                         <td class="pk-mono dns-nowrap">{{.IP}}</td>
-                        <td data-label="Hostname">{{if .Hostname}}{{.Hostname}}{{else}}<span class="pk-muted">–</span>{{end}}</td>
+                        <td data-label="Hostname" class="dns-break">{{if .Hostname}}{{.Hostname}}{{else}}<span class="pk-muted">–</span>{{end}}</td>
                         <td data-label="Anfragen" class="pk-table__num" data-value="{{.Queries}}">{{num .Queries}}</td>
-                        <td data-label="Blockiert" class="pk-table__num" data-value="{{.Blocked}}">{{num .Blocked}}</td>
-                        <td data-label="Zuletzt" data-value="{{.LastSeen}}"><span data-pk-tip="{{dateTime .LastSeen}}">{{clientsClock .LastSeen}}</span></td>
+                        <td data-label="Blockiert" class="pk-table__num dns-col-800" data-value="{{.Blocked}}">{{num .Blocked}}</td>
+                        <td data-label="Zuletzt" class="dns-col-1280" data-value="{{.LastSeen}}"><span data-pk-tip="{{dateTime .LastSeen}}">{{clientsClock .LastSeen}}</span></td>
                         <td class="pk-table__act">
                             {{- if .ClientID}}<span class="pk-tag" data-pk-tip="Gehört zum Client {{.Name}}">{{.Name}}</span>
                             {{- else}}<button type="button" class="pk-iconbtn" aria-label="{{.IP}} als Client anlegen" data-pk-tip="Als Client anlegen" data-client-new data-ip="{{.IP}}" data-name="{{clientsShort .Hostname}}">{{icon "plus"}}</button>{{end -}}

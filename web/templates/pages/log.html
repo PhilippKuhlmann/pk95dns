@@ -51,7 +51,7 @@
                             <th>Domain</th>
                             <th>Status</th>
                             <th class="dns-log-answer">Antwort</th>
-                            <th class="pk-table__num">Dauer</th>
+                            <th class="pk-table__num dns-col-1280">Dauer</th>
                             <th><span class="pk-sr">Aktionen</span></th>
                         </tr>
                     </thead>
@@ -75,7 +75,7 @@
                                 <span class="pk-mono">{{if .Country}}<span data-country-flag="{{.Country}}" data-pk-tip="{{.Country}}"><span aria-hidden="true">{{logFlag .Country}}</span><span class="pk-sr">{{.Country}}: </span></span> {{end}}{{or .Answer "–"}}</span>
                                 <small>{{.Rcode}}{{if .Upstream}} · {{.Upstream}}{{end}}</small>
                             </td>
-                            <td data-label="Dauer" class="pk-table__num">{{logTook .ElapsedMS}}</td>
+                            <td data-label="Dauer" class="pk-table__num dns-col-1280">{{logTook .ElapsedMS}}</td>
                             <td class="pk-table__act">
                                 {{- if eq .Status "blocked_country"}}<a class="pk-iconbtn" href="/countries" aria-label="Länderfilter öffnen" data-pk-tip="Länderfilter">{{icon "globe"}}</a>{{end}}
                                 {{- if or .Quickable .Own}}

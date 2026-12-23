@@ -1,6 +1,7 @@
 package api
 
 import (
+	"html/template"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -189,7 +190,11 @@ func init() {
 	}
 	// logTime: unix milliseconds as "15.12. 04:10:07" (the server's time zone; a space that
 	// does not break, so the time stays on one line)
-	pageFuncs["logTime"] = func(ms int64) string { return time.UnixMilli(ms).Format("02.01.\u00a015:04:05") }
+	// logTime: "23.12. 21:24:39"; the day is its own span, so it can give way on narrow tables
+	pageFuncs["logTime"] = func(ms int64) template.HTML {
+		t := time.UnixMilli(ms)
+		return template.HTML(`<span class="dns-log-day">` + t.Format("02.01.") + "\u00a0</span>" + t.Format("15:04:05"))
+	}
 	pageFuncs["logDate"] = func(ms int64) string { return time.UnixMilli(ms).Format("02.01.2006, 15:04:05") }
 	pageFuncs["logTook"] = logTook
 	// logFlag: the flag of a country code as emoji, "" for LAN and unknown codes

@@ -53,7 +53,7 @@ func TestClientsPageRows(t *testing.T) {
 		`<span class="pk-muted">Global</span>`, `<span class="pk-muted">Keine blockiert</span>`, "TikTok",
 		// the devices of the last day: known ones name their client, others can become one
 		`id="recent-table"`, `data-pk-filter="#recent-table"`, "2 Geräte", `<span class="pk-tag" data-pk-tip="Gehört zum Client Kinder-Tablet">Kinder-Tablet</span>`,
-		`aria-label="192.0.2.99 als Client anlegen"`, `data-ip="192.0.2.99"`, `data-label="Blockiert" class="pk-table__num" data-value="1"`)
+		`aria-label="192.0.2.99 als Client anlegen"`, `data-ip="192.0.2.99"`, `data-label="Blockiert" class="pk-table__num dns-col-800" data-value="1"`)
 	if strings.Index(body, ">Büro</td>") > strings.Index(body, ">Gast</td>") || strings.Index(body, ">Gast</td>") > strings.Index(body, ">Kinder-Tablet</td>") {
 		t.Error("clients not sorted by name")
 	}
