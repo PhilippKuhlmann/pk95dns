@@ -195,6 +195,8 @@
         const active = document.activeElement;
         const id = active && now.contains(active) ? active.id : '';
         const sel = id && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
+        // what was typed during the request stays (the server's page has the value from before)
+        const typed = id && active.matches('input:not([type=checkbox]):not([type=radio]), textarea') ? active.value : null;
         const keep = $$('form[data-dirty]', now).map((f) => [formKey(f), f]).filter(([k]) => k);
         document.title = doc.title;
         now.replaceWith(document.adoptNode(next));
@@ -209,6 +211,7 @@
         if (id) {
             const el = document.getElementById(id);
             if (el) {
+                if (typed !== null && el.value !== typed) el.value = typed;
                 el.focus();
                 if (sel) try { el.setSelectionRange(...sel); } catch { /* not a text field */ }
             }
