@@ -1,6 +1,166 @@
-{{/* placeholder: this page is being moved to PK95 Design */}}
+{{/* Clients (Core: internal/modules/dnsserver/clients.templ). Behaviour: static/pages/clients.js. clientsPage */}}
 {{define "content"}}
-<div class="pk-stack" data-page>
-    <div class="pk-pagehead"><div><h1>{{.Title}}</h1></div></div>
+{{- $d := .Data}}
+<div class="pk-stack" data-page data-clients>
+    <div class="pk-pagehead">
+        <div><h1>Clients</h1><p>Eigene Einstellungen für einzelne Geräte oder Netze. Die genaueste Angabe gewinnt: eine IP-Adresse vor dem kleinsten Netz.</p></div>
+        {{- if not $d.Error}}
+        <div class="pk-actions"><button type="button" class="pk-btn" data-client-new>{{icon "plus"}} Client hinzufügen</button></div>
+        {{- end}}
+    </div>
+    {{- if $d.Error}}{{template "load-error" $d.Error}}{{else}}
+
+    <section class="pk-panel pk-panel--flush" data-clients-panel>
+        <div class="pk-panel__head">
+            <h2 class="pk-panel__title">Eigene Clients</h2>
+            {{- if $d.Clients}}
+            <label class="pk-search">{{icon "search"}}<span class="pk-sr">Clients suchen</span><input class="pk-input" id="clients-search" type="search" name="search" value="{{$d.Search}}" placeholder="Name oder Adresse" autocomplete="off" spellcheck="false" data-pk-filter="#clients-table" data-clients-search></label>
+            {{- end}}
+        </div>
+        {{- if not $d.Clients}}
+        <div class="dns-pad"><div class="pk-empty">{{icon "user"}}<div><b>Noch keine Clients</b><p>Ohne eigene Clients gelten für alle Geräte die globalen Einstellungen. Lege einen Client an, um etwa auf dem Tablet der Kinder SafeSearch zu erzwingen oder TikTok zu sperren.</p></div><button type="button" class="pk-btn" data-client-new>{{icon "plus"}} Client hinzufügen</button></div></div>
+        {{- else}}
+        <div class="pk-tablewrap" data-clients-list>
+            <table class="pk-table pk-table--stack dns-clients-table" id="clients-table">
+                <thead>
+                    <tr>
+                        <th aria-sort="ascending"><button type="button">Name</button></th>
+                        <th><button type="button">Adressen</button></th>
+                        <th><button type="button">Filter</button></th>
+                        <th><button type="button">SafeSearch</button></th>
+                        <th><button type="button">Dienste</button></th>
+                        <th><span class="pk-sr">Aktionen</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{- range $d.Clients}}
+                    <tr data-client="{{json .Client}}">
+                        <td>{{.Name}}</td>
+                        <td data-label="Adressen" class="pk-mono">{{range $i, $id := .IDs}}{{if $i}}<br>{{end}}{{$id}}{{end}}</td>
+                        <td data-label="Filter">{{if .UseGlobalSettings}}<span class="pk-muted">Global</span>{{else if .FilteringEnabled}}<span class="pk-state pk-state--green">An</span>{{else}}<span class="pk-state">Aus</span>{{end}}</td>
+                        <td data-label="SafeSearch">{{if .UseGlobalSettings}}<span class="pk-muted">Global</span>{{else if .SafeSearch.Enabled}}<span class="pk-state pk-state--green">An</span>{{else}}<span class="pk-state">Aus</span>{{end}}</td>
+                        <td data-label="Dienste">{{if .UseGlobalServices}}<span class="pk-muted">Global</span>{{else if not .BlockedServices}}<span class="pk-muted">Keine blockiert</span>{{else}}{{.Services}}{{end}}</td>
+                        <td class="pk-table__act">
+                            <button type="button" class="pk-iconbtn" aria-label="{{.Name}} bearbeiten" data-pk-tip="Bearbeiten" data-client-edit>{{icon "pencil"}}</button>
+                            <button type="button" class="pk-iconbtn pk-iconbtn--red" aria-label="{{.Name}} löschen" data-pk-tip="Löschen" data-client-delete>{{icon "trash"}}</button>
+                        </td>
+                    </tr>
+                    {{- end}}
+                </tbody>
+            </table>
+        </div>
+        <div class="dns-pad" data-search-none hidden><div class="pk-empty">{{icon "search"}}<div><b>Kein Client passt dazu</b><p>Ändere den Suchbegriff oder zeige wieder alle.</p></div><button type="button" class="pk-btn pk-btn--plain" data-search-clear>Alle zeigen</button></div></div>
+        <div class="pk-panel__foot"><span role="status" data-search-count="{{clientsCount (len $d.Clients)}}">{{clientsCount (len $d.Clients)}}</span></div>
+        {{- end}}
+    </section>
+
+    <section class="pk-panel pk-panel--flush" data-recent-panel>
+        <div class="pk-panel__head">
+            <div><h2 class="pk-panel__title">Zuletzt gesehen</h2><p class="pk-muted">Geräte, die in den letzten 24 Stunden gefragt haben.</p></div>
+            {{- if $d.Recent}}
+            <label class="pk-search">{{icon "search"}}<span class="pk-sr">Geräte suchen</span><input class="pk-input" id="recent-search" type="search" name="seen" value="{{$d.Seen}}" placeholder="Adresse oder Hostname" autocomplete="off" spellcheck="false" data-pk-filter="#recent-table" data-clients-search></label>
+            {{- end}}
+        </div>
+        {{- if not $d.Recent}}
+        <div class="dns-pad"><div class="pk-empty">{{icon "signal"}}<div><b>Noch keine Anfragen</b><p>In den letzten 24 Stunden hat kein Gerät gefragt. Trage die Adresse dieses Servers als DNS-Server im Router oder auf den Geräten ein, dann erscheinen sie hier.</p></div></div></div>
+        {{- else}}
+        <div class="pk-tablewrap">
+            <table class="pk-table pk-table--stack dns-clients-table" id="recent-table">
+                <thead>
+                    <tr>
+                        <th><button type="button">Adresse</button></th>
+                        <th><button type="button">Hostname</button></th>
+                        <th class="pk-table__num" aria-sort="descending"><button type="button">Anfragen</button></th>
+                        <th class="pk-table__num"><button type="button">Blockiert</button></th>
+                        <th><button type="button">Zuletzt</button></th>
+                        <th><span class="pk-sr">Aktionen</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{- range $d.Recent}}
+                    <tr>
+                        <td class="pk-mono">{{.IP}}</td>
+                        <td data-label="Hostname">{{if .Hostname}}{{.Hostname}}{{else}}<span class="pk-muted">–</span>{{end}}</td>
+                        <td data-label="Anfragen" class="pk-table__num" data-value="{{.Queries}}">{{num .Queries}}</td>
+                        <td data-label="Blockiert" class="pk-table__num" data-value="{{.Blocked}}">{{num .Blocked}}</td>
+                        <td data-label="Zuletzt" data-value="{{.LastSeen}}"><span data-pk-tip="{{dateTime .LastSeen}}">{{clientsClock .LastSeen}}</span></td>
+                        <td class="pk-table__act">
+                            {{- if .ClientID}}<span class="pk-tag" data-pk-tip="Gehört zum Client {{.Name}}">{{.Name}}</span>
+                            {{- else}}<button type="button" class="pk-iconbtn" aria-label="{{.IP}} als Client anlegen" data-pk-tip="Als Client anlegen" data-client-new data-ip="{{.IP}}" data-name="{{clientsShort .Hostname}}">{{icon "plus"}}</button>{{end -}}
+                        </td>
+                    </tr>
+                    {{- end}}
+                </tbody>
+            </table>
+        </div>
+        <div class="dns-pad" data-search-none hidden><div class="pk-empty">{{icon "search"}}<div><b>Kein Gerät passt dazu</b><p>Ändere den Suchbegriff oder zeige wieder alle.</p></div><button type="button" class="pk-btn pk-btn--plain" data-search-clear>Alle zeigen</button></div></div>
+        <div class="pk-panel__foot"><span role="status" data-search-count="{{clientsDevices (len $d.Recent)}}">{{clientsDevices (len $d.Recent)}}</span></div>
+        {{- end}}
+    </section>
+
+    <dialog class="pk-dialog pk-dialog--wide" id="client-dialog" aria-labelledby="client-dialog-title" data-client-dialog>
+        <div class="pk-dialog__head">
+            <h2 class="pk-dialog__title" id="client-dialog-title">Client hinzufügen</h2>
+            <button type="button" class="pk-iconbtn" data-pk-close aria-label="Schließen">{{icon "x"}}</button>
+        </div>
+        <form novalidate data-client-form>
+            <div class="pk-dialog__body pk-stack dns-client-form">
+                <div class="pk-form">
+                    <div class="pk-field">
+                        <label class="pk-label pk-label--required" for="c-name">Name</label>
+                        <input class="pk-input" id="c-name" name="name" type="text" maxlength="80" placeholder="Kinder-Tablet" required>
+                        {{template "err" "name"}}
+                    </div>
+                    <div class="pk-field">
+                        <label class="pk-label pk-label--required" for="c-ids">IP-Adressen und Netze</label>
+                        <textarea class="pk-input pk-mono" id="c-ids" name="ids" rows="3" placeholder="192.0.2.40" spellcheck="false" required aria-describedby="c-ids-help"></textarea>
+                        <span class="pk-help" id="c-ids-help">Eine Angabe pro Zeile, etwa 192.0.2.40 oder 198.51.100.0/24. Höchstens 50.</span>
+                        {{template "err" "ids"}}
+                    </div>
+                </div>
+
+                <div class="pk-stack">
+                    <h3 class="pk-panel__title">Filter und SafeSearch</h3>
+                    <label class="pk-check"><input type="checkbox" name="use_global_settings" value="1" data-client-toggle><span>Globale Einstellungen verwenden<small>Filter und SafeSearch wie unter Einstellungen.</small></span></label>
+                    <div class="pk-stack dns-client-sub" data-client-own="settings" hidden>
+                        <label class="pk-check"><input type="checkbox" name="filtering_enabled" value="1"><span>Filtern<small>Aus: Für diesen Client wird nichts blockiert.</small></span></label>
+                        <label class="pk-check"><input type="checkbox" name="safesearch.enabled" value="1" data-client-toggle><span>SafeSearch erzwingen</span></label>
+                        <div class="pk-actions dns-client-sub" role="group" aria-label="Suchmaschinen" data-client-own="engines" hidden>
+                            {{- range $d.Engines}}
+                            <label class="pk-check"><input type="checkbox" name="safesearch.{{.Value}}" value="1"><span>{{.Label}}</span></label>
+                            {{- end}}
+                        </div>
+                        {{template "err" "safesearch"}}
+                    </div>
+                </div>
+
+                <div class="pk-stack">
+                    <h3 class="pk-panel__title">Blockierte Dienste</h3>
+                    <label class="pk-check"><input type="checkbox" name="use_global_services" value="1" data-client-toggle><span>Global blockierte Dienste verwenden</span></label>
+                    <div class="pk-stack dns-client-sub" data-client-own="services" hidden>
+                        {{- if $d.ServicesFailed}}
+                        <div class="pk-note pk-note--yellow" role="alert"><div>Die Liste der Dienste ist gerade nicht zu laden. Bereits blockierte Dienste bleiben beim Speichern erhalten.</div></div>
+                        {{- end}}
+                        <div class="pk-grid dns-client-services">
+                            {{- range $d.Groups}}
+                            <div class="pk-field" role="group" aria-labelledby="cg-{{.Key}}">
+                                <span class="pk-label" id="cg-{{.Key}}">{{.Label}}</span>
+                                {{- range .Services}}
+                                <label class="pk-check"><input type="checkbox" name="blocked_services" value="{{.Value}}"><span>{{.Label}}</span></label>
+                                {{- end}}
+                            </div>
+                            {{- end}}
+                        </div>
+                        {{template "err" "blocked_services"}}
+                    </div>
+                </div>
+            </div>
+            <div class="pk-dialog__foot">
+                <button type="button" class="pk-btn pk-btn--plain" data-pk-close>Abbrechen</button>
+                <button type="submit" class="pk-btn" data-client-save>Speichern</button>
+            </div>
+        </form>
+    </dialog>
+    {{- end}}
 </div>
 {{end}}

@@ -1,6 +1,102 @@
-{{/* placeholder: this page is being moved to PK95 Design */}}
+{{/* Abfragen (Core: internal/modules/dnsserver/querylog.templ). Behaviour: static/pages/log.js. logPage */}}
 {{define "content"}}
-<div class="pk-stack" data-page>
-    <div class="pk-pagehead"><div><h1>{{.Title}}</h1></div></div>
+{{- $d := .Data}}
+<div class="pk-stack" data-page data-log>
+    <div class="pk-pagehead">
+        <div><h1>Abfragen</h1><p>Was die Geräte gefragt haben und was PK95 DNS geantwortet hat, das Neueste oben.</p></div>
+        <div class="pk-actions">
+            <button type="button" class="pk-btn pk-btn--plain" id="log-auto" aria-pressed="false" data-log-auto><span class="pk-state" data-log-auto-label>Automatisch aktualisieren: aus</span></button>
+            <button type="button" class="pk-btn pk-btn--plain" id="log-reload" data-log-reload>{{icon "refresh"}} Aktualisieren</button>
+            <button type="button" class="pk-btn pk-btn--plain" id="log-clear" data-log-clear>{{icon "trash"}} Log leeren</button>
+        </div>
+    </div>
+
+    {{- if $d.LogOff}}
+    <div class="pk-note" role="note" data-log-off><div><b>Das Abfragelog ist ausgeschaltet</b>Neue Anfragen werden nicht gespeichert.</div><a class="pk-btn pk-btn--plain pk-btn--small" href="/settings">Einstellungen</a></div>
+    {{- end}}
+
+    <section class="pk-panel pk-panel--flush">
+        <div class="pk-panel__head">
+            <div class="pk-actions dns-log-filters">
+                <label class="pk-search">{{icon "search"}}<span class="pk-sr">Domain</span><input class="pk-input" id="log-search" type="search" name="search" value="{{$d.Search}}" placeholder="Domain enthält …" autocomplete="off" spellcheck="false" data-log-filter></label>
+                <label class="pk-search">{{icon "user"}}<span class="pk-sr">Client</span><input class="pk-input" id="log-client" type="search" name="client" value="{{$d.Client}}" placeholder="Client (IP oder Name)" autocomplete="off" spellcheck="false" data-log-filter></label>
+                <div>
+                    <select class="pk-input" id="log-status" name="status" aria-label="Status" data-log-status>
+                        {{- range $d.Filters}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end -}}
+                    </select>
+                </div>
+                {{- if $d.Filtered}}
+                <button type="button" class="pk-link" data-log-reset>Filter zurücksetzen</button>
+                {{- end}}
+            </div>
+        </div>
+        <div data-log-body>
+            {{- if $d.Error}}
+            <div class="dns-pad">{{template "load-error" $d.Error}}</div>
+            {{- else if not $d.Rows}}
+            <div class="dns-pad">
+                {{- if $d.Filtered}}
+                <div class="pk-empty">{{icon "search"}}<div><b>Keine passenden Abfragen</b><p>Ändere die Filter oder setze sie zurück.</p></div><button type="button" class="pk-btn pk-btn--plain" data-log-reset>Filter zurücksetzen</button></div>
+                {{- else}}
+                <div class="pk-empty">{{icon "list"}}<div><b>Noch keine Abfragen</b><p>Sobald Geräte diesen DNS-Server nutzen, erscheinen ihre Anfragen hier. Trage dazu die Adresse dieses Servers als DNS-Server im Router oder auf den Geräten ein. Ist das Abfragelog in den Einstellungen ausgeschaltet, bleibt die Liste leer.</p></div><button type="button" class="pk-btn pk-btn--plain" data-log-reload>{{icon "refresh"}} Aktualisieren</button></div>
+                {{- end}}
+            </div>
+            {{- else}}
+            <div class="pk-tablewrap">
+                <table class="pk-table pk-table--stack dns-log-table" id="log-table">
+                    <thead>
+                        <tr>
+                            <th>Zeit</th>
+                            <th>Client</th>
+                            <th>Domain</th>
+                            <th>Status</th>
+                            <th class="dns-log-answer">Antwort</th>
+                            <th class="pk-table__num">Dauer</th>
+                            <th><span class="pk-sr">Aktionen</span></th>
+                        </tr>
+                    </thead>
+                    <tbody data-log-rows>
+                        {{- range $d.Rows}}
+                        <tr{{if or .Quickable .Own}} data-domain="{{.Name}}" data-own="{{.Own}}" data-blocked="{{.Blocked}}" data-quickable="{{.Quickable}}"{{end}}>
+                            <td><span data-pk-tip="{{logDate .TS}}">{{logTime .TS}}</span></td>
+                            <td data-label="Client">
+                                <button type="button" class="pk-link" data-log-client="{{.ClientIP}}" data-pk-tip="Nur diesen Client zeigen">{{if .ClientName}}{{.ClientName}}{{else}}<span class="pk-mono">{{.ClientIP}}</span>{{end}}</button>
+                                {{- if .ClientName}}<small class="pk-mono">{{.ClientIP}}</small>{{end}}
+                            </td>
+                            <td data-label="Domain"><span class="pk-mono">{{.Name}}</span><small><span class="pk-tag">{{.QType}}</span>{{if .Cached}} <span class="pk-tag">aus dem Cache</span>{{end}}</small></td>
+                            <td data-label="Status">
+                                <span class="pk-state {{logTone .Status}}">{{logStatus .Status}}</span>
+                                {{- $why := logWhy .Query}}
+                                {{- $country := and (eq .Status "blocked_country") .Country}}
+                                {{- if or $why $country}}<small>{{$why}}{{if and $why $country}} · {{end}}{{if $country}}<span data-country="{{.Country}}">{{.Country}}</span>{{end}}</small>{{end}}
+                                {{- if .Rule}}<small class="pk-mono" data-pk-tip="Regel"><span class="pk-sr">Regel: </span>{{.Rule}}</small>{{end}}
+                            </td>
+                            <td data-label="Antwort" class="dns-log-answer">
+                                <span class="pk-mono">{{if .Country}}<span data-country-flag="{{.Country}}" data-pk-tip="{{.Country}}"><span aria-hidden="true">{{logFlag .Country}}</span><span class="pk-sr">{{.Country}}: </span></span> {{end}}{{or .Answer "–"}}</span>
+                                <small>{{.Rcode}}{{if .Upstream}} · {{.Upstream}}{{end}}</small>
+                            </td>
+                            <td data-label="Dauer" class="pk-table__num">{{logTook .ElapsedMS}}</td>
+                            <td class="pk-table__act">
+                                {{- if eq .Status "blocked_country"}}<a class="pk-iconbtn" href="/countries" aria-label="Länderfilter öffnen" data-pk-tip="Länderfilter">{{icon "globe"}}</a>{{end}}
+                                {{- if or .Quickable .Own}}
+                                <button type="button" class="pk-iconbtn" aria-label="Eigene Regel für {{.Name}} entfernen" data-pk-tip="{{logRuleTip .Own}}" data-log-quick="remove"{{if not .Own}} hidden{{end}}>{{icon "x"}}</button>
+                                <button type="button" class="pk-iconbtn" aria-label="{{.Name}} erlauben" data-pk-tip="Erlauben" data-log-quick="allow"{{if ne .Offer "allow"}} hidden{{end}}>{{icon "check"}}</button>
+                                <button type="button" class="pk-iconbtn" aria-label="{{.Name}} blockieren" data-pk-tip="Blockieren" data-log-quick="block"{{if ne .Offer "block"}} hidden{{end}}>{{icon "shield"}}</button>
+                                {{- end}}
+                            </td>
+                        </tr>
+                        {{- end}}
+                    </tbody>
+                </table>
+            </div>
+            <div class="pk-panel__foot">
+                <span role="status" data-log-count>{{logLoaded (len $d.Rows)}}</span>
+                {{- if $d.Next}}
+                <button type="button" class="pk-btn pk-btn--plain pk-btn--small" id="log-more" data-log-more="{{$d.Next}}">Mehr laden</button>
+                {{- end}}
+            </div>
+            {{- end}}
+        </div>
+    </section>
 </div>
 {{end}}
