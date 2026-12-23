@@ -11,6 +11,8 @@
 /* a panel that would be too wide with a short form */
 .dns-narrow { max-width: 780px; }
 .dns-w40 { width: 40%; }
+/* a name or an address that must not break inside (IPv4, client names); the other columns give way */
+.dns-nowrap { white-space: nowrap; }
 
 /* --- overview ----------------------------------------------------------- */
 
@@ -21,9 +23,11 @@
 
 /* --- log ---------------------------------------------------------------- */
 
-/* missing block "long values in a table": a domain, an answer or a rule wraps anywhere
-   instead of pushing the table wider than the page */
-.dns-log-table :is(.pk-mono, .pk-link) { overflow-wrap: anywhere; }
+/* missing block "long values in a table": a domain, an answer or a rule wraps only when it
+   does not fit at all (break-word keeps the column as wide as its content allows, anywhere would
+   squeeze it while other columns stay half empty); times, addresses and durations never wrap */
+.dns-log-table :is(.pk-mono, .pk-link) { overflow-wrap: break-word; }
+.dns-log-table :is(td:first-child, .pk-table__num), .dns-log-table td small.pk-mono, .dns-log-table [data-log-client] .pk-mono { white-space: nowrap; }
 /* missing block "filter row": several searches and a choice in the head of a table share
    the row and wrap one by one on narrow screens */
 .dns-log-filters { flex: 1; }
@@ -93,7 +97,7 @@
 /* missing block "anchor offset": /settings#konto and #weiterleitung land below the sticky top bar */
 .dns-anchor { scroll-margin-top: 80px; }
 /* missing block "breakable mono value": a long upstream address or error wraps instead of widening the page */
-.dns-addr { min-width: 0; overflow-wrap: anywhere; }
+.dns-addr { min-width: 0; overflow-wrap: break-word; }
 /* missing block "repeatable field row": a forwarding is domain, server and a remove button in one row */
 .dns-forward { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--pk-space-2); align-items: start; }
 .dns-forward > .pk-iconbtn { margin-top: 5px; }

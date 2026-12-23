@@ -35,8 +35,8 @@
                 <tbody>
                     {{- range $d.Clients}}
                     <tr data-client="{{json .Client}}">
-                        <td>{{.Name}}</td>
-                        <td data-label="Adressen" class="pk-mono">{{range $i, $id := .IDs}}{{if $i}}<br>{{end}}{{$id}}{{end}}</td>
+                        <td class="dns-nowrap">{{.Name}}</td>
+                        <td data-label="Adressen" class="pk-mono dns-nowrap">{{range $i, $id := .IDs}}{{if $i}}<br>{{end}}{{$id}}{{end}}</td>
                         <td data-label="Filter">{{if .UseGlobalSettings}}<span class="pk-muted">Global</span>{{else if .FilteringEnabled}}<span class="pk-state pk-state--green">An</span>{{else}}<span class="pk-state">Aus</span>{{end}}</td>
                         <td data-label="SafeSearch">{{if .UseGlobalSettings}}<span class="pk-muted">Global</span>{{else if .SafeSearch.Enabled}}<span class="pk-state pk-state--green">An</span>{{else}}<span class="pk-state">Aus</span>{{end}}</td>
                         <td data-label="Dienste">{{if .UseGlobalServices}}<span class="pk-muted">Global</span>{{else if not .BlockedServices}}<span class="pk-muted">Keine blockiert</span>{{else}}{{.Services}}{{end}}</td>
@@ -79,7 +79,7 @@
                 <tbody>
                     {{- range $d.Recent}}
                     <tr>
-                        <td class="pk-mono">{{.IP}}</td>
+                        <td class="pk-mono dns-nowrap">{{.IP}}</td>
                         <td data-label="Hostname">{{if .Hostname}}{{.Hostname}}{{else}}<span class="pk-muted">–</span>{{end}}</td>
                         <td data-label="Anfragen" class="pk-table__num" data-value="{{.Queries}}">{{num .Queries}}</td>
                         <td data-label="Blockiert" class="pk-table__num" data-value="{{.Blocked}}">{{num .Blocked}}</td>

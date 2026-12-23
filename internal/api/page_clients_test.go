@@ -48,7 +48,7 @@ func TestClientsPageRows(t *testing.T) {
 	logHas(t, body, `id="clients-table"`, `id="clients-search"`, `data-pk-filter="#clients-table"`, "3 Clients",
 		// sorted by name, sortable headers, actions as icon buttons that name the client
 		`<th aria-sort="ascending"><button type="button">Name</button></th>`, `aria-label="Kinder-Tablet bearbeiten"`, `aria-label="Büro löschen"`,
-		`<td data-label="Adressen" class="pk-mono">192.0.2.40<br>2001:db8::40</td>`,
+		`<td data-label="Adressen" class="pk-mono dns-nowrap">192.0.2.40<br>2001:db8::40</td>`,
 		`<span class="pk-state pk-state--green">An</span>`, `<td data-label="Filter"><span class="pk-state">Aus</span></td>`,
 		`<span class="pk-muted">Global</span>`, `<span class="pk-muted">Keine blockiert</span>`, "TikTok",
 		// the devices of the last day: known ones name their client, others can become one
@@ -58,7 +58,7 @@ func TestClientsPageRows(t *testing.T) {
 		t.Error("clients not sorted by name")
 	}
 	// the row carries the client for the dialog
-	m := regexp.MustCompile(`<tr data-client="([^"]+)">\s*<td>Kinder-Tablet</td>`).FindStringSubmatch(body)
+	m := regexp.MustCompile(`<tr data-client="([^"]+)">\s*<td class="dns-nowrap">Kinder-Tablet</td>`).FindStringSubmatch(body)
 	if m == nil || !strings.Contains(m[1], "tiktok") || !strings.Contains(m[1], "192.0.2.40") {
 		t.Errorf("row data: %v", m)
 	}
