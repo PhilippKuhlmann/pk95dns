@@ -1,6 +1,131 @@
-{{/* placeholder: this page is being moved to PK95 Design */}}
+{{/* Länder (Core: internal/modules/dnsserver/countries.templ): where the queries go, then the optional
+   country filter. Behaviour: static/pages/countries.js. countriesPage */}}
 {{define "content"}}
-<div class="pk-stack" data-page>
-    <div class="pk-pagehead"><div><h1>{{.Title}}</h1></div></div>
+{{- $d := .Data}}
+<div class="pk-stack" data-page{{if $d.Loading}} data-refresh="10"{{end}}>
+    <div class="pk-pagehead">
+        <div><h1>Länder</h1><p>In welche Länder die Anfragen im Netz gehen: durchgelassen oder von den Blocklisten gestoppt.</p></div>
+    </div>
+    {{- if $d.Error}}{{template "load-error" $d.Error}}{{else}}
+
+    {{- if $d.Loading}}
+    <div class="pk-note pk-note--yellow" role="alert" data-geo-loading><div><b>Länder-Datenbank</b>Die Länder-Datenbank wird noch geladen. Bis dahin kennt PK95 DNS keine Länder. Die Seite lädt sich von selbst neu.</div></div>
+    {{- end}}
+
+    <section class="pk-panel pk-panel--flush" data-country-table data-geo="{{json $d.Geo}}">
+        <div class="pk-panel__head">
+            <h2 class="pk-panel__title">Länder im Netz</h2>
+            {{template "range" $d.Range}}
+        </div>
+        <div class="pk-actions dns-pad">
+            <label class="pk-search">{{icon "search"}}<span class="pk-sr">Länder durchsuchen</span><input class="pk-input" type="search" id="country-search" value="{{$d.Q}}" placeholder="Länder durchsuchen …" autocomplete="off" data-country-search></label>
+            <label class="pk-check"><input type="checkbox" id="country-only-blocked" data-blocked-only{{if $d.OnlyBlocked}} checked{{end}}><span>Nur geblockte</span></label>
+            <ul class="pk-legend" aria-label="Legende"><li style="--pk-series: var(--pk-blue)">durchgelassen</li><li style="--pk-series: var(--pk-red)">geblockt</li></ul>
+        </div>
+
+        <div class="dns-pad" data-search-empty{{if or (not $d.Rows) $d.Shown}} hidden{{end}}>
+            <div class="pk-empty">{{icon "search"}}<div><b data-search-empty-text>{{if $d.Q}}Keine Länder für „{{$d.Q}}“ gefunden.{{else}}Keine geblockten Anfragen in diesem Zeitraum.{{end}}</b><p>Die Suche und „Nur geblockte“ blenden alle Länder aus.</p></div>
+                <button type="button" class="pk-btn pk-btn--plain" data-search-reset>Suche zurücksetzen</button></div>
+        </div>
+
+        {{- if not $d.Rows}}
+        <div class="dns-pad" data-no-countries>
+            <div class="pk-empty">{{icon "globe"}}<div><b>Noch keine Länder</b><p>In diesem Zeitraum gab es keine Antworten mit Länderangabe. Länder erscheinen, sobald Geräte im Netz Adressen im Internet abfragen.</p></div>
+                {{- if ne $d.Hours 720}}<a class="pk-btn pk-btn--plain" href="/countries?hours=720">30 Tage ansehen</a>{{end}}</div>
+        </div>
+        {{- end}}
+
+        <div class="pk-tablewrap"{{if not $d.Shown}} hidden{{end}} data-table-wrap>
+            <table class="pk-table pk-table--stack" id="countries">
+                <thead>
+                    <tr>
+                        <th><button type="button">Land</button></th>
+                        <th class="pk-table__num"><button type="button">Durchgelassen</button></th>
+                        <th class="pk-table__num"><button type="button">Geblockt (Listen)</button></th>
+                        <th class="pk-table__num" data-col-filter{{if not $d.FilterColumn}} hidden{{end}}><button type="button">Länderfilter</button></th>
+                        <th class="pk-table__num"><button type="button">Entfernt</button></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{- range $d.Rows}}
+                    {{template "country-row" .}}
+                    {{- end}}
+                </tbody>
+            </table>
+        </div>
+        <template data-row-template>{{template "country-row" (countriesBlankRow)}}</template>
+        <div class="pk-panel__foot">
+            <div class="pk-stack">
+                <p data-country-summary>{{$d.Count}}, sortiert nach allen Anfragen
+                    {{- if $d.Unknown}} · {{num $d.Unknown}} Antworten ohne Land (private oder unbekannte Adressen){{end}}
+                    {{- if $d.UnknownBlocked}} · {{num $d.UnknownBlocked}} geblockt ohne bekanntes Land{{end}}.
+                    „Entfernt“: einzelne Adressen, die aus sonst erlaubten Antworten genommen wurden.</p>
+                <div class="pk-note pk-note--slim" role="note">{{icon "info"}}<div>Das Land ist der Standort des antwortenden Servers. Große Dienste nutzen CDNs, dann steht oft Deutschland oder ein Nachbarland da, nicht das Herkunftsland des Anbieters.</div></div>
+            </div>
+        </div>
+    </section>
+
+    {{- /* the country of blocked domains needs a lookup in the background; works at once */}}
+    <section class="pk-panel" data-resolve-blocked>
+        <div class="pk-setting"><span id="resolve-label">Länder geblockter Domains ermitteln<small>PK95 DNS fragt geblockte Domains im Hintergrund beim Upstream nach, um ihr Land zu bestimmen. Es wird keine Verbindung zu diesen Servern aufgebaut.</small></span><button type="button" class="pk-switch" role="switch" aria-checked="{{$d.Geo.ResolveBlocked}}" aria-labelledby="resolve-label" data-resolve-switch></button></div>
+        {{template "err" "resolve_blocked"}}
+    </section>
+
+    {{- /* the country filter is an option, not the point of the page */}}
+    <form class="pk-panel" novalidate data-form="geo" data-geo-form>
+        <div class="pk-panel__head">
+            <div><h2 class="pk-panel__title">Länderfilter (optional)</h2><p class="pk-muted">Länder ganz blockieren oder nur bestimmte erlauben · zurzeit <span data-saved-line>{{$d.ModeLine}}</span></p></div>
+            <button type="button" class="pk-btn pk-btn--plain pk-btn--small" aria-expanded="{{$d.ShowFilter}}" aria-controls="geo-filter-body" data-filter-toggle>{{icon "chevron-down"}} <span>{{if $d.ShowFilter}}Ausblenden{{else}}Einrichten{{end}}</span></button>
+        </div>
+        <div class="pk-stack" id="geo-filter-body"{{if not $d.ShowFilter}} hidden{{end}} data-filter-body>
+            <div class="pk-field" role="radiogroup" aria-labelledby="geo-mode-label">
+                <span class="pk-label" id="geo-mode-label">Modus</span>
+                {{- range $d.Modes}}
+                <label class="pk-check"><input type="radio" name="mode" value="{{.Value}}"{{if .On}} checked{{end}}><span>{{.Label}}</span></label>
+                {{- end}}
+                {{template "err" "mode"}}
+            </div>
+            <div class="pk-note pk-note--yellow" role="alert" data-allow-warning{{if ne $d.Geo.Mode "allow"}} hidden{{end}}><div><b>Achtung</b>Alle anderen Länder werden blockiert, auch CDNs und Updates. Erst die Tabelle oben prüfen.
+                <span data-cut-text>{{if $d.Cut}}{{if eq $d.Cut 1}}1 Land mit Anfragen wäre{{else}}{{$d.Cut}} Länder mit Anfragen wären{{end}} dann blockiert (rot markiert: „nicht erlaubt“).{{end}}</span></div></div>
+            <p>Die Länder wählst du oben in der Tabelle mit dem Kästchen vor dem Namen aus. Private und unbekannte Adressen bleiben immer erlaubt.</p>
+            <div class="pk-form">
+                <div class="pk-field">
+                    <label class="pk-label" for="g-add">Land ohne Anfragen hinzufügen</label>
+                    <select class="pk-input" id="g-add" data-country-add>
+                        <option value="">Land hinzufügen …</option>
+                        {{- range $d.Add}}
+                        <option value="{{.Code}}" data-name="{{.Name}}">{{.Label}}</option>
+                        {{- end}}
+                    </select>
+                    <span class="pk-help">Kommt in die Tabelle oben und ist dort gleich ausgewählt.</span>
+                </div>
+            </div>
+            {{template "err" "countries"}}
+            <div class="pk-actions pk-actions--end">
+                <span class="pk-muted" data-selected-count></span>
+                <button type="submit" class="pk-btn" data-geo-save>Speichern</button>
+            </div>
+        </div>
+    </form>
+
+    {{- /* required by the licence of the database (CC BY 4.0) */}}
+    <p class="pk-help" data-geo-attribution>{{$d.Source}} (<a href="https://db-ip.com" target="_blank" rel="noopener">db-ip.com</a>, CC BY 4.0){{with $d.DBDate}} · Stand {{.}}{{end}}</p>
+    {{- end}}
 </div>
+{{end}}
+
+{{/* a row of the countries table: countriesRow */}}
+{{define "country-row"}}
+<tr data-country="{{.Code}}" data-search="{{.Search}}" data-blocked="{{.Blocked}}" data-passed="{{.Passed}}"{{if .Hidden}} hidden{{end}}>
+    <td data-value="{{.Name}}">
+        <label class="pk-check"><input type="checkbox" name="country.{{.Code}}" value="{{.Code}}" data-pick{{if .Selected}} checked{{end}} hidden aria-label="{{.Name}} für den Länderfilter auswählen"><span><span aria-hidden="true">{{.Flag}}</span> <span data-name>{{.Name}}</span>
+            <span class="pk-badge{{if or .Cut (eq .Badge "blockiert")}} pk-badge--red{{end}}" data-badge{{if not .Badge}} hidden{{end}}>{{.Badge}}</span></span></label>
+        {{template "err" (printf "country.%s" .Code)}}
+        <div class="pk-bar pk-bar--split" role="img" aria-label="{{num .Passed}} durchgelassen, {{num .Blocked}} geblockt" data-bar><span style="--pk-value: {{overviewWidth .PassedWidth}}%; --pk-series: var(--pk-blue)"></span>{{if .Blocked}}<span style="--pk-value: {{overviewWidth .BlockedWidth}}%; --pk-series: var(--pk-red)"></span>{{end}}</div>
+    </td>
+    <td data-label="Durchgelassen" class="pk-table__num" data-value="{{.Passed}}">{{num .Passed}}</td>
+    <td data-label="Geblockt (Listen)" class="pk-table__num" data-value="{{.ListBlocked}}">{{num .ListBlocked}}</td>
+    <td data-label="Länderfilter" class="pk-table__num" data-value="{{.FilterBlocked}}" data-col-filter{{if not .FilterColumn}} hidden{{end}}>{{num .FilterBlocked}}</td>
+    <td data-label="Entfernt" class="pk-table__num" data-value="{{.Removed}}">{{num .Removed}}</td>
+</tr>
 {{end}}

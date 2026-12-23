@@ -1,6 +1,93 @@
-{{/* placeholder: this page is being moved to PK95 Design */}}
+{{/* Übersicht (Core: internal/modules/dnsserver/overview.templ, site/seiten/uebersicht.html): problems on
+   top with the way to the fix, the key figures, the queries over time, then the top lists.
+   Behaviour: static/pages/overview.js. overviewPage */}}
 {{define "content"}}
-<div class="pk-stack" data-page>
-    <div class="pk-pagehead"><div><h1>{{.Title}}</h1></div></div>
+{{- $d := .Data}}
+<div class="pk-stack" data-page data-refresh="10">
+    <div class="pk-pagehead">
+        <div><h1>Übersicht</h1>{{if $d.Sub}}<p data-sub>{{$d.Sub}}</p>{{end}}</div>
+        <div class="pk-actions pk-actions--end">
+            {{template "range" $d.Range}}
+            {{- with $d.Guard}}
+            {{- if eq .State "on"}}
+            <details class="pk-menu" data-pause-menu>
+                <summary class="pk-btn pk-btn--plain">{{icon "clock"}} Schutz pausieren {{icon "chevron-down"}}</summary>
+                <div class="pk-menu__box" role="menu" aria-label="Schutz pausieren">
+                    <p>Nichts blockieren für</p>
+                    {{- range .Pauses}}
+                    {{- if eq .Minutes 0}}<hr>{{end}}
+                    <button type="button" role="menuitem" data-pause="{{.Minutes}}">{{.Label}}</button>
+                    {{- end}}
+                </div>
+            </details>
+            {{- else}}
+            <button type="button" class="pk-btn" data-protection-on>{{icon "power"}} {{if eq .State "paused"}}Schutz jetzt einschalten{{else}}Schutz einschalten{{end}}</button>
+            {{- end}}
+            {{- end}}
+        </div>
+    </div>
+
+    {{- if $d.Error}}{{template "load-error" $d.Error}}{{end}}
+
+    {{- range $d.Notes}}
+    <div class="pk-note pk-note--{{.Tone}}" role="alert" data-note="{{.Key}}">
+        <div><b>{{.Title}}</b>{{.Text}}
+            {{- if .Lines}}
+            <ul class="pk-bullets">{{range .Lines}}<li><span class="pk-mono">{{.Address}}</span>{{with .Error}}: {{.}}{{end}}</li>{{end}}</ul>
+            {{- end}}
+        </div>
+        <a class="pk-btn pk-btn--plain pk-btn--small" href="{{.Href}}">{{.Button}}</a>
+    </div>
+    {{- end}}
+
+    {{- if $d.Tiles}}
+    <div class="pk-grid" style="--pk-min: 210px" data-tiles>
+        {{- range $d.Tiles}}
+        <a class="pk-tile" href="{{.Href}}" data-tile="{{.Key}}"><span class="pk-tile__icon{{with .Tone}} pk-tile__icon--{{.}}{{end}}">{{icon .Icon}}</span><span><b>{{.Value}}</b><small>{{.Label}}</small>{{with .Detail}}<small>{{.}}</small>{{end}}</span></a>
+        {{- end}}
+    </div>
+    {{- end}}
+
+    {{- if $d.Stats}}
+    <section class="pk-panel" data-history>
+        <div class="pk-panel__head"><h2 class="pk-panel__title">Anfragen im Zeitverlauf</h2><span class="pk-muted">{{$d.Period}}</span></div>
+        {{- if $d.Empty}}
+        <div class="pk-empty" data-no-queries>{{icon "signal"}}<div><b>Keine Anfragen in diesem Zeitraum</b><p>Trage die Adresse dieses Servers als DNS-Server im Router oder auf den Geräten ein. Die ersten Anfragen erscheinen hier nach wenigen Sekunden.</p></div></div>
+        {{- else}}
+        <div class="pk-chart" data-pk-chart><script type="application/json">{{$d.Chart}}</script></div>
+        {{- end}}
+    </section>
+
+    {{- /* the top lists in pairs: allowed on the left, blocked on the right */}}
+    <div class="pk-stack" data-top-pairs>
+        {{- range $i, $t := $d.Tops}}{{if eq (overviewMod $i) 0}}
+        <div class="pk-grid" style="--pk-min: 320px">{{end}}
+            {{template "overview-top" $t}}
+        {{- if eq (overviewMod $i) 1}}
+        </div>{{end}}{{end}}
+        {{template "overview-top" $d.Wide}}
+    </div>
+    {{- end}}
 </div>
+{{end}}
+
+{{/* a top list (site/bausteine/diagramme.html → Rangliste): overviewTop */}}
+{{define "overview-top"}}
+<section class="pk-panel" data-top="{{.Key}}">
+    <div class="pk-panel__head"><h2 class="pk-panel__title">{{.Title}}</h2></div>
+    <div class="pk-stack">
+        {{- if .Rows}}
+        <ol class="pk-rank">
+            {{- range .Rows}}
+            <li><div><span class="dns-rank__name">{{if .Href}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}{{with .Sub}} <small class="pk-muted pk-mono">{{.}}</small>{{end}}{{with .Badge}} <span class="pk-badge pk-badge--red" data-badge>{{.}}</span>{{end}}</span><span class="dns-rank__count">{{num .Count}}{{with .Note}} <small class="pk-muted">· {{.}}</small>{{end}}</span></div><div class="pk-bar{{if $.Red}} pk-bar--red{{end}}" style="--pk-value: {{overviewWidth .Width}}%"><span></span></div></li>
+            {{- end}}
+        </ol>
+        {{- else}}
+        <p class="pk-muted" data-empty>{{.Empty}}</p>
+        {{- end}}
+        {{- if .Foot}}
+        <p class="pk-help" data-top-foot>{{.Foot}} · <a href="{{.Href}}">{{.More}}</a></p>
+        {{- end}}
+    </div>
+</section>
 {{end}}
