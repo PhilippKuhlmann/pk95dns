@@ -631,7 +631,7 @@ func TestAccountNeedsSessionAndCSRF(t *testing.T) {
 	w = e.do("GET", "/account", nil)
 	expect(t, w, 200)
 	body := w.Body.String()
-	for _, want := range []string{"<title>Passkeys · PK95 DNS</title>", `data-passkeys`, "Passkey hinzufügen",
+	for _, want := range []string{"<title>PK95 DNS - Passkeys</title>", `data-passkeys`, "Passkey hinzufügen",
 		"Zur Sicherheit: aktuelles Passwort", `href="/account" aria-current="page"`, "Passwort ändern"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("account page without %q", want)

@@ -91,7 +91,7 @@ func TestUIPages(t *testing.T) {
 			t.Errorf("%s: CSRF meta %v, want %q", p, m, token)
 		}
 		for _, want := range []string{
-			"<title>" + title + " · PK95 DNS</title>",
+			"<title>PK95 DNS - " + title + "</title>",
 			`<script src="/ui/pk95-ui.js?v=1.2.3" defer></script>`,
 			`<script src="/static/dns.js?v=1.2.3" defer></script>`,
 			`<link rel="stylesheet" href="/ui/components.css?v=1.2.3">`,
@@ -217,7 +217,7 @@ func TestLoginPage(t *testing.T) {
 	}
 	body := w.Body.String()
 	for _, want := range []string{`<form method="POST" action="/login">`, `name="username" value="admin"`, `name="password"`,
-		`name="csrf_token"`, "initial-admin-password", "<title>Anmeldung · PK95 DNS</title>"} {
+		`name="csrf_token"`, "initial-admin-password", "<title>PK95 DNS - Anmeldung</title>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("login page lacks %q", want)
 		}
