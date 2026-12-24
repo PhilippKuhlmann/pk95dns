@@ -24,18 +24,19 @@
             <table class="pk-table pk-table--stack" id="zones">
                 <thead>
                     <tr>
+                        <th class="pk-table__switch">Aktiv</th>
                         <th><button type="button">Zone</button></th>
                         <th class="pk-table__num"><button type="button">Einträge</button></th>
                         <th class="dns-col-wide"><button type="button">Seriennummer</button></th>
                         <th><button type="button">Nameserver</button></th>
                         <th class="pk-table__num"><button type="button">TTL</button></th>
-                        <th>Aktiv</th>
                         <th><span class="pk-sr">Aktionen</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {{- range $d.Zones}}
                     <tr{{if not .Enabled}} class="pk-table__off"{{end}} data-zone="{{json .}}">
+                        <td class="pk-table__switch"><button type="button" class="pk-switch" role="switch" aria-checked="{{.Enabled}}" aria-label="Zone {{.Name}} aktiv" data-zone-toggle></button></td>
                         <td data-value="{{.Name}}">
                             <a class="pk-mono" href="{{$d.ZoneLink .ID}}" data-zone-show="{{.ID}}" data-pk-tip="Einträge dieser Zone zeigen"{{if $d.ZoneOn .ID}} aria-current="true"{{end}}>{{recordsBreak .Name}}</a>
                             {{- if $d.PublicZone .Name}}
@@ -46,7 +47,6 @@
                         <td data-label="Seriennummer" class="pk-mono dns-col-wide">{{.Serial}}</td>
                         <td data-label="Nameserver" class="pk-mono">{{recordsBreak .PrimaryNS}}</td>
                         <td data-label="TTL" class="pk-table__num" data-value="{{.TTL}}">{{.TTL}}</td>
-                        <td data-label="Aktiv"><button type="button" class="pk-switch" role="switch" aria-checked="{{.Enabled}}" aria-label="Zone {{.Name}} aktiv" data-zone-toggle></button></td>
                         <td class="pk-table__act">
                             <button type="button" class="pk-iconbtn" aria-label="Zone {{.Name}} bearbeiten" data-pk-tip="Bearbeiten" data-zone-edit>{{icon "pencil"}}</button>
                             <button type="button" class="pk-iconbtn pk-iconbtn--red" aria-label="Zone {{.Name}} entfernen" data-pk-tip="Entfernen" data-zone-delete>{{icon "trash"}}</button>
@@ -116,17 +116,18 @@
             <table class="pk-table pk-table--stack" id="records">
                 <thead>
                     <tr>
+                        <th class="pk-table__switch">Aktiv</th>
                         <th><button type="button">Name</button></th>
                         <th><button type="button">Typ</button></th>
                         <th><button type="button">Wert</button></th>
                         <th class="pk-table__num"><button type="button">TTL</button></th>
-                        <th>Aktiv</th>
                         <th><span class="pk-sr">Aktionen</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {{- range $d.Rows}}
                     <tr{{if not .Enabled}} class="pk-table__off"{{end}} data-record="{{json .}}">
+                        <td class="pk-table__switch"><button type="button" class="pk-switch" role="switch" aria-checked="{{.Enabled}}" aria-label="{{.Name}} {{.Type}} aktiv" data-record-toggle></button></td>
                         <td data-value="{{.Name}}">
                             <span class="pk-mono">{{recordsBreak .Name}}</span>
                             {{- if eq .ManagedBy "core"}} <span class="pk-tag" data-pk-tip="Von PK95 Core für eine ausgerollte App angelegt" data-record-core>von Core<span class="pk-sr">: für eine ausgerollte App angelegt</span></span>{{end}}
@@ -149,7 +150,6 @@
                             {{- end}}
                         </td>
                         <td data-label="TTL" class="pk-table__num" data-value="{{.TTL}}">{{.TTL}}</td>
-                        <td data-label="Aktiv"><button type="button" class="pk-switch" role="switch" aria-checked="{{.Enabled}}" aria-label="{{.Name}} {{.Type}} aktiv" data-record-toggle></button></td>
                         <td class="pk-table__act">
                             <button type="button" class="pk-iconbtn" aria-label="{{.Name}} {{.Type}} bearbeiten" data-pk-tip="Bearbeiten" data-record-edit>{{icon "pencil"}}</button>
                             <button type="button" class="pk-iconbtn pk-iconbtn--red" aria-label="{{.Name}} {{.Type}} löschen" data-pk-tip="Löschen" data-record-delete>{{icon "trash"}}</button>
