@@ -285,7 +285,8 @@ func TestDemoBannerAndLoginHint(t *testing.T) {
 		w := e.do("GET", "/login", nil)
 		expect(t, w, 200)
 		body := w.Body.String()
-		hint := strings.Contains(body, "data-demo-login") && strings.Contains(body, "Benutzer <strong>demo</strong>, Passwort <strong>pk95-demo-2026</strong>")
+		hint := strings.Contains(body, "data-demo-login") && strings.Contains(body, "<dd>pk95-demo-2026</dd>") &&
+			strings.Contains(body, `value="pk95-demo-2026"`) && strings.Contains(body, "autofocus>Anmelden</button>")
 		if hint != demo || strings.Contains(body, "data-demo") != demo {
 			t.Errorf("demo %v: login hint %v", demo, hint)
 		}
