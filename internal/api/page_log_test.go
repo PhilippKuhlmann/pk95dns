@@ -74,7 +74,7 @@ func TestLogPageRows(t *testing.T) {
 		`<span class="pk-state pk-state--green">Erlaubt</span>`, `<span class="pk-state pk-state--red">Land blockiert</span>`,
 		`<span class="pk-state pk-state--yellow">Abgelehnt</span>`,
 		// reasons, rule, type, cache, answer and time
-		"<small>Liste</small>", "Regel: </span>||ads.example.com^", `<span class="pk-tag">AAAA</span>`, `<span class="pk-tag">aus dem Cache</span>`,
+		`data-pk-tip="Liste · Regel: ||ads.example.com^">Liste`, "Regel: </span>||ads.example.com^", `<span class="pk-tag">AAAA</span>`, `<span class="pk-tag">aus dem Cache</span>`,
 		"2001:db8::1", "NOERROR · 198.51.100.53:53", "&lt;0,1 ms", "23 ms", "1,23 s", "Zugriff nicht erlaubt",
 		`data-country-flag="DE"`, "🇩🇪", `Länderfilter · <span data-country="US">US</span>`, `href="/countries"`,
 		// quick rules: blocked by a list → allow; own block → remove and allow; own allow → remove and block
