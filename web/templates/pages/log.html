@@ -60,7 +60,7 @@
                         <tr{{if or .Quickable .Own}} data-domain="{{.Name}}" data-own="{{.Own}}" data-blocked="{{.Blocked}}" data-quickable="{{.Quickable}}"{{end}}>
                             <td><span data-pk-tip="{{logDate .TS}}">{{logTime .TS}}</span></td>
                             <td data-label="Client">
-                                <button type="button" class="pk-link" data-log-client="{{.ClientIP}}" data-pk-tip="Nur diesen Client zeigen">{{if .ClientName}}<span class="pk-clamp pk-clamp--1 dns-line">{{.ClientName}}</span>{{else}}<span class="pk-mono">{{.ClientIP}}</span>{{end}}</button>
+                                <button type="button" class="pk-link" data-log-client="{{.ClientIP}}" data-pk-tip="{{if .ClientName}}{{.ClientName}} · {{end}}Nur diesen Client zeigen">{{if .ClientName}}<span class="pk-clamp pk-clamp--1 dns-line">{{.ClientName}}</span>{{else}}<span class="pk-mono">{{.ClientIP}}</span>{{end}}</button>
                                 {{- if .ClientName}}<small class="pk-mono">{{.ClientIP}}</small>{{end}}
                             </td>
                             <td data-label="Domain"><span class="pk-mono pk-clamp pk-clamp--1 dns-line"{{if .Name}} data-pk-tip="{{.Name}}"{{end}}>{{.Name}}</span><small><span class="pk-tag">{{.QType}}</span>{{if .Cached}} <span class="pk-tag">aus dem Cache</span>{{end}}</small></td>
