@@ -270,7 +270,8 @@ func TestRouterParallelUsesDoQ(t *testing.T) {
 			t.Fatalf("query %d: %v", i, err)
 		}
 	}
-	waitFor(t, "the DoQ dial", func() bool { return doq.dials.Load() >= 1 })
+	// The client counts its dial before the server gets to count the connection.
+	waitFor(t, "the DoQ connection", func() bool { return doq.dials.Load() >= 1 && srv.accepts.Load() >= 1 })
 	if n := srv.accepts.Load(); n != 1 || doq.dials.Load() != 1 {
 		t.Fatalf("accepts = %d, dials = %d, want one connection kept across cancelled queries", n, doq.dials.Load())
 	}
