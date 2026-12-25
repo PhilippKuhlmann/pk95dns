@@ -249,8 +249,9 @@ a fresh one for the next request. Requests still waiting on it fail, but they ha
 
 **DoH** over HTTP/2 and **DoT** keep TCP connections, which can die just as silently (a new internet connection
 with a new address: nothing is closed, no reset arrives). DoH tracks its connections like DoH3 and closes one
-under the same timeout rule, which fails its other waiting requests and makes the transport dial a fresh one;
-in addition the HTTP/2 health check sends a PING after 10 s without any frame from the server and closes the
+under the same timeout rule, which makes the transport dial a fresh one. Other requests waiting on the closed
+connection, and one that still gets it before the transport notices, go on with the fresh one in the time they
+have left, so only the query that timed out fails. In addition the HTTP/2 health check sends a PING after 10 s without any frame from the server and closes the
 connection when the answer does not come within 5 s, so a dead idle connection is usually gone before a query
 needs it. DoT carries one query per connection: when a pooled connection gives no answer for at least half the
 upstream timeout, it and the other idle connections (as old as it) are closed, so only that query fails.
