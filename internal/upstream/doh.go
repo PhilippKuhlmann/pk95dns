@@ -23,6 +23,9 @@ const (
 	dohMaxIdleConns   = 4
 	dohIdleTimeout    = 90 * time.Second
 	dohMaxHeaderBytes = 64 << 10
+	// dohRetryPause is the first pause before a query goes on after its connection was given
+	// up; it doubles each time, six tries take about 0.3 s.
+	dohRetryPause = 5 * time.Millisecond
 )
 
 // HTTP/2 health check of the DoH connections: after dohPingAfter without any frame from
@@ -70,6 +73,7 @@ type dohConn struct {
 	key      string
 	lastRecv time.Time // dial or last response header; guarded by dohUpstream.mu
 	once     sync.Once
+	givenUp  atomic.Bool // closed because it seems dead, see suspect
 }
 
 func (c *dohConn) Close() error {
@@ -173,9 +177,28 @@ func (u *dohUpstream) Exchange(ctx context.Context, req *dns.Msg) (*dns.Msg, err
 	})
 	start := time.Now()
 	resp, err := dohExchange(ctx, u.client, u.url, u.spec, req)
+	// Another query gave up the connection this one was on: go on with a fresh one. A DNS
+	// query can be sent again without harm. The transport may offer the closed connection
+	// for a moment longer, until it notices (net.ErrClosed): hence the pauses.
+	lost := func() bool {
+		c := used.Load()
+		return err != nil && (errors.Is(err, net.ErrClosed) || c != nil && c.givenUp.Load())
+	}
+	for wait := dohRetryPause; lost() && wait <= dohRetryPause<<5; wait *= 2 {
+		select {
+		case <-ctx.Done():
+			return nil, ctxError(ctx, err)
+		case <-time.After(wait):
+		}
+		used.Store(nil)
+		start = time.Now()
+		resp, err = dohExchange(ctx, u.client, u.url, u.spec, req)
+	}
 	if err != nil {
 		if c := used.Load(); c != nil && u.suspect(ctx, c, start) {
-			// Requests still waiting on this connection received nothing either.
+			// Requests still waiting on this connection received nothing either; they go on
+			// with a fresh one.
+			c.givenUp.Store(true)
 			_ = c.Close()
 		}
 		return nil, ctxError(ctx, err)

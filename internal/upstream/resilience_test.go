@@ -2,6 +2,7 @@ package upstream
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -529,6 +530,76 @@ func TestDoHSilentlyDeadConnectionParallel(t *testing.T) {
 	wg.Wait()
 	if d := time.Since(start); !answered.Load() || d > 2*time.Second {
 		t.Fatalf("answered %v after %v", answered.Load(), d)
+	}
+}
+
+// lateReader tells the HTTP/2 transport late that its connection was closed, as on a busy
+// machine: until then the transport still offers the connection to new requests.
+type lateReader struct {
+	net.Conn
+	late time.Duration
+}
+
+func (c lateReader) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if errors.Is(err, net.ErrClosed) {
+		time.Sleep(c.late)
+	}
+	return n, err
+}
+
+// A query right after a connection was given up must not fail because the transport has
+// not noticed yet that the connection is closed.
+func TestDoHQueryRightAfterGivingUp(t *testing.T) {
+	dohPings(t, time.Hour, time.Hour)
+	srv := newDoHServer(t, "192.0.2.36")
+	f := newTCPFreezer(t, srv.Listener.Addr().String())
+	up, err := New("https://127.0.0.1:"+f.port()+"/dns-query", Options{Timeout: 600 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = up.Close() })
+	u := up.(*dohUpstream)
+	dial := u.transport.DialContext
+	u.transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := dial(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		return lateReader{c, 60 * time.Millisecond}, nil
+	}
+	if _, err := up.Exchange(context.Background(), query("a.example", dns.TypeA)); err != nil {
+		t.Fatal(err)
+	}
+
+	f.freeze()
+	if _, err := up.Exchange(context.Background(), query("b.example", dns.TypeA)); err == nil {
+		t.Fatal("answer over a dead connection")
+	}
+	resp, err := up.Exchange(context.Background(), query("c.example", dns.TypeA))
+	if err != nil || firstA(t, resp) != "192.0.2.36" {
+		t.Fatalf("query right after giving up: resp %v err %v", resp, err)
+	}
+	if n := f.accepts.Load(); n != 2 {
+		t.Fatalf("connections = %d, want 2", n)
+	}
+}
+
+// A query that waits on a connection given up because of another one moves to a fresh
+// connection in the time it has left.
+func TestDoHWaitingQueryMovesToFreshConnection(t *testing.T) {
+	dohPings(t, time.Hour, time.Hour)
+	srv := newDoHServer(t, "192.0.2.36")
+	up, f := newFrozenDoH(t, srv.Server, time.Second)
+
+	f.freeze()
+	var wg sync.WaitGroup
+	wg.Go(func() { _, _ = up.Exchange(context.Background(), query("b.example", dns.TypeA)) })
+	time.Sleep(500 * time.Millisecond)
+	resp, err := up.Exchange(context.Background(), query("c.example", dns.TypeA))
+	wg.Wait()
+	if err != nil || firstA(t, resp) != "192.0.2.36" {
+		t.Fatalf("waiting query: resp %v err %v", resp, err)
 	}
 }
 
