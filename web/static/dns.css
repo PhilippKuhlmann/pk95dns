@@ -136,4 +136,7 @@
 .dns-fieldset > legend { padding: 0 0 6px; }
 /* the search engines: check boxes side by side (pk-grid with a smaller minimum) */
 .dns-checks { --pk-min: 130px; }
-
+/* one line in the table, cut inside a word; whole on the card of a phone, which has no hint to point at */
+.dns-line { word-break: break-all; }
+@media (max-width: 640px) { .pk-table .dns-line { display: block; } }
+.dns-log-table .pk-state { white-space: nowrap; }
