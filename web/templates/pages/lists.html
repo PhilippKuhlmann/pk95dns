@@ -26,16 +26,17 @@
             <table class="pk-table pk-table--stack" id="lists-{{$kind.Key}}">
                 <thead>
                     <tr>
+                        <th class="pk-table__switch">Aktiv</th>
                         <th><button type="button">Name</button></th>
                         <th class="pk-table__num"><button type="button">Regeln</button></th>
                         <th class="dns-col-800"><button type="button">Stand</button></th>
-                        <th>Aktiv</th>
                         <th><span class="pk-sr">Aktionen</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {{- range $kind.Items}}
                     <tr{{if not .Enabled}} class="pk-table__off"{{end}} data-list="{{json .}}">
+                        <td class="pk-table__switch"><button type="button" class="pk-switch" role="switch" aria-checked="{{.Enabled}}" aria-label="{{.Name}} aktiv" data-list-toggle></button></td>
                         <td>{{.Name}}<small class="pk-mono dns-url" data-pk-tip="{{.URL}}">{{.URL}}</small>{{if .LastError}}<small class="pk-error" data-list-error>{{icon "warn"}} {{.LastError}}</small>{{end}}</td>
                         <td data-label="Regeln" class="pk-table__num" data-value="{{.RuleCount}}">{{num .RuleCount}}</td>
                         <td data-label="Stand" class="dns-col-800" data-value="{{.UpdatedAt}}">
@@ -44,7 +45,6 @@
                             {{- else if .UpdatedAt}}{{dateTime .UpdatedAt}}
                             {{- else}}<span class="pk-muted">Noch nicht geladen</span>{{end -}}
                         </td>
-                        <td data-label="Aktiv"><button type="button" class="pk-switch" role="switch" aria-checked="{{.Enabled}}" aria-label="{{.Name}} aktiv" data-list-toggle></button></td>
                         <td class="pk-table__act">
                             <button type="button" class="pk-iconbtn" aria-label="{{.Name}} neu laden" data-pk-tip="Neu laden" data-list-refresh{{if or (not .Enabled) .Updating}} disabled{{end}}>{{icon "refresh"}}</button>
                             <button type="button" class="pk-iconbtn" aria-label="{{.Name}} bearbeiten" data-pk-tip="Bearbeiten" data-list-edit>{{icon "pencil"}}</button>
