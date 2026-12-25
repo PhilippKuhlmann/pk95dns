@@ -6,7 +6,7 @@
 <div class="pk-stack" data-page>
     <div class="pk-pagehead"><div><h1>Einstellungen</h1><p>Upstreams, Zugriff, Cache und Log von PK95 DNS. Jeder Abschnitt speichert für sich.</p></div></div>
 
-    <div class="pk-stack dns-narrow">
+    <div class="pk-stack">
     {{- if $d.Error}}{{template "load-error" $d.Error}}{{else}}
     {{- $s := $d.S}}
 
