@@ -8,8 +8,6 @@
 
 /* padding of content in a flush panel */
 .dns-pad { padding: var(--pk-space-4); }
-/* a panel that would be too wide with a short form */
-.dns-narrow { max-width: 780px; }
 .dns-w40 { width: 40%; }
 /* a name or an address that must not break inside (IPv4, client names); the other columns give way */
 .dns-nowrap { white-space: nowrap; }
