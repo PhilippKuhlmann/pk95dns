@@ -37,14 +37,16 @@ const csp = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-
 
 // Deps are the components the handlers work with.
 type Deps struct {
-	Store    *store.Store
-	Lists    *lists.Manager
-	Filter   *filter.Engine
-	DNS      *dnsserver.Server // nil: the DNS parts (listen status, check, host names) stay empty
-	Stats    *stats.Recorder
-	QueryLog *querylog.Writer
-	Cache    *cache.Cache
-	Geo      *geo.DB // country database (nil or empty: not available)
+	Store *store.Store
+	Lists *lists.Manager
+	// ServiceLists: the downloaded lists of blocked services by service id; nil = none
+	ServiceLists func() map[string]lists.ServiceList
+	Filter       *filter.Engine
+	DNS          *dnsserver.Server // nil: the DNS parts (listen status, check, host names) stay empty
+	Stats        *stats.Recorder
+	QueryLog     *querylog.Writer
+	Cache        *cache.Cache
+	Geo          *geo.DB // country database (nil or empty: not available)
 
 	// Settings returns the current settings (including the json:"-" fields).
 	Settings func() config.Settings

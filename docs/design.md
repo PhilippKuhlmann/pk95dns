@@ -156,7 +156,8 @@ Domains are lowercased, IDNs must be punycode. Max 1000 rules that compile to a 
 2. custom allow rule → allow
 3. SafeSearch (client/global enabled and engine enabled) → rewrite to the safe host
 4. custom block rule (hosts rule with address → rewrite)
-5. blocked service → block (`blocked_service`)
+5. blocked service → block (`blocked_service`): its catalog domains, then its maintained list (`Service.List`, kept by
+   `lists.ServiceLists` only while the service is blocked for the network or a client)
 6. list block rule with `$important` → block
 7. allow list rule or `@@` rule in any list → allow
 8. list block rule (hosts rule with address → rewrite)

@@ -17,6 +17,7 @@ import (
 
 	"pk95dns/internal/config"
 	"pk95dns/internal/filter"
+	"pk95dns/internal/lists"
 	"pk95dns/internal/store"
 	"pk95dns/internal/upstream"
 )
@@ -26,6 +27,8 @@ import (
 type servicesJSON struct {
 	Services []filter.Service `json:"services"`
 	Blocked  []string         `json:"blocked"`
+	// Lists: services with a maintained list that are blocked somewhere, for the network or a client
+	Lists map[string]lists.ServiceList `json:"lists"`
 }
 
 func (a *API) servicesOut() servicesJSON {
@@ -33,7 +36,11 @@ func (a *API) servicesOut() servicesJSON {
 	if blocked == nil {
 		blocked = []string{}
 	}
-	return servicesJSON{Services: filter.Services(), Blocked: blocked}
+	out := servicesJSON{Services: filter.Services(), Blocked: blocked, Lists: map[string]lists.ServiceList{}}
+	if a.d.ServiceLists != nil {
+		out.Lists = a.d.ServiceLists()
+	}
+	return out
 }
 
 func (a *API) handleServices(w http.ResponseWriter, _ *http.Request) {

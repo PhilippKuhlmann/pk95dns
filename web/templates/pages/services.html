@@ -21,6 +21,11 @@
                             aria-label="{{if $all}}Keinen Dienst in {{.Label}} sperren{{else}}Alle Dienste in {{.Label}} sperren{{end}}">{{if $all}}Keinen{{else}}Alle{{end}}</button>
                     </div>
                 </div>
+                {{- if .Failed}}
+                <div class="pk-note pk-note--yellow" role="alert"><div>{{.Note}}</div></div>
+                {{- else if .Note}}
+                <p class="pk-help">{{.Note}}</p>
+                {{- end}}
                 <div class="pk-grid dns-services__list">
                     {{- range .Services}}
                     <label class="pk-check"><input type="checkbox" name="blocked" value="{{.ID}}"{{if .On}} checked{{end}}><span>{{.Name}}</span></label>

@@ -17,7 +17,8 @@ Teil von PK95 – läuft eigenständig oder unter [PK95 Core](https://github.com
   Steven Black …), täglich aktualisiert. Dazu **eigene Regeln**, Sperren und Freigeben mit einem Klick aus dem
   Abfrageprotokoll.
 - **Dienste sperren:** über 50 Dienste mit einem Schalter, etwa TikTok, Instagram, YouTube, Netflix, Steam und
-  ChatGPT. **SafeSearch** für Google, Bing, DuckDuckGo, YouTube, Yandex und Pixabay.
+  ChatGPT. **Pornoseiten** nach einer täglich aktualisierten Liste mit über 300.000 Adressen, für das ganze Netz oder
+  nur für einzelne Clients. **SafeSearch** für Google, Bing, DuckDuckGo, YouTube, Yandex und Pixabay.
 - **Eigene DNS-Zonen und -Einträge** wie ein vollwertiger DNS-Server: A, AAAA, CNAME, MX, TXT, SRV und PTR,
   auch Platzhalter und Rückwärtsauflösung.
 - **Bedingte Weiterleitung**, etwa `fritz.box` an den Router oder die AD-Domäne an den Domain Controller.
@@ -27,7 +28,7 @@ Teil von PK95 – läuft eigenständig oder unter [PK95 Core](https://github.com
   gestoppt), und Ländersperre. Das Land ist der Standort des antwortenden Servers, bei CDNs oft ein Knoten in
   der Nähe.
 - **Clients:** Geräte oder Netze mit eigenen Einstellungen für Filter, SafeSearch und Dienste, zum Beispiel
-  ein Kinder-Tablet.
+  ein Kinder-Tablet ohne Pornoseiten.
 - **Abfrageprotokoll und Statistik** über 24 Stunden, 7 und 30 Tage, jeweils getrennt nach erlaubt und
   blockiert; **Schutz pausieren** für 1 Minute bis 24 Stunden.
 - **Kein offener Resolver:** standardmäßig antworten nur private Netze, Rate-Limit pro Client, CNAME-Cloaking
