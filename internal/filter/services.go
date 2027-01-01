@@ -9,12 +9,16 @@ import (
 type Service struct {
 	ID    string   `json:"id"`
 	Name  string   `json:"name"`
-	Group string   `json:"group"` // social, messenger, video, music, gaming, shopping, ai, other
+	Group string   `json:"group"` // adult, social, messenger, video, music, gaming, shopping, ai, other
 	Rules []string `json:"-"`     // "||domain^" rules
+	// List is the address of a maintained block list with the further domains of the service, for
+	// what no catalog can hold ("" = none). Package lists downloads it while the service is blocked
+	// somewhere (Engine.SetServiceList); until then Rules block the best known ones.
+	List string `json:"-"`
 }
 
 // serviceGroups is the display order of the groups (docs/api.md → Blocked services).
-var serviceGroups = []string{"social", "messenger", "video", "music", "gaming", "shopping", "ai", "other"}
+var serviceGroups = []string{"adult", "social", "messenger", "video", "music", "gaming", "shopping", "ai", "other"}
 
 // serviceDef is the source form of the catalog: domains, each blocked with all subdomains.
 type serviceDef struct {
@@ -22,7 +26,21 @@ type serviceDef struct {
 	domains         []string
 }
 
+// serviceLists: id → Service.List.
+var serviceLists = map[string]string{
+	"porn": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt",
+}
+
 var serviceDefs = []serviceDef{
+	// adult
+	{"porn", "Pornoseiten", "adult", []string{
+		"pornhub.com", "pornhub.org", "pornhubpremium.com", "phncdn.com", "xvideos.com", "xvideos-cdn.com", "xnxx.com",
+		"xnxx-cdn.com", "xhamster.com", "xhamster.desi", "xhcdn.com", "youporn.com", "redtube.com", "tube8.com",
+		"spankbang.com", "eporner.com", "beeg.com", "tnaflix.com", "txxx.com", "hqporner.com", "porntrex.com",
+		"motherless.com", "drtuber.com", "brazzers.com", "onlyfans.com", "fansly.com", "chaturbate.com", "stripchat.com",
+		"bongacams.com", "livejasmin.com", "cam4.com", "camsoda.com", "myfreecams.com", "erome.com", "rule34.xxx",
+		"nhentai.net", "mydirtyhobby.com", "mydirtyhobby.de", "big7.com", "visit-x.net",
+	}},
 	// social
 	{"facebook", "Facebook", "social", []string{
 		"facebook.com", "facebook.net", "facebook.de", "fb.com", "fb.me", "fb.gg", "fb.watch",
@@ -239,7 +257,7 @@ var catalog = buildCatalog()
 func buildCatalog() []Service {
 	out := make([]Service, 0, len(serviceDefs))
 	for _, d := range serviceDefs {
-		s := Service{ID: d.id, Name: d.name, Group: d.group, Rules: make([]string, 0, len(d.domains))}
+		s := Service{ID: d.id, Name: d.name, Group: d.group, Rules: make([]string, 0, len(d.domains)), List: serviceLists[d.id]}
 		for _, dom := range d.domains {
 			s.Rules = append(s.Rules, "||"+dom+"^")
 		}

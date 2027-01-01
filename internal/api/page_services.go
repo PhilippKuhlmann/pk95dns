@@ -5,8 +5,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"pk95dns/internal/filter"
+	"pk95dns/internal/lists"
 )
 
 // The page "Dienste": whole services blocked for the whole network, grouped, one form that
@@ -23,6 +25,8 @@ type servicesGroup struct {
 	Key, Label string
 	Services   []servicesItem
 	On         int
+	Note       string // the state of the maintained list
+	Failed     bool   // it could not be downloaded
 }
 
 type servicesItem struct {
@@ -32,7 +36,7 @@ type servicesItem struct {
 
 // servicesGroups is the display order of the groups (filter.serviceGroups) with their names.
 var servicesGroups = []struct{ Key, Label string }{
-	{"social", "Soziale Netzwerke"}, {"messenger", "Messenger"}, {"video", "Video und Streaming"}, {"music", "Musik"},
+	{"adult", "Jugendschutz"}, {"social", "Soziale Netzwerke"}, {"messenger", "Messenger"}, {"video", "Video und Streaming"}, {"music", "Musik"},
 	{"gaming", "Spiele"}, {"shopping", "Shopping"}, {"ai", "KI-Dienste"}, {"other", "Sonstige"},
 }
 
@@ -48,6 +52,11 @@ func init() {
 			p.Blocked = []string{}
 		}
 		p.Groups = servicesGrouped(v.Services, p.Blocked)
+		for i := range p.Groups {
+			if p.Groups[i].Key == "adult" {
+				p.Groups[i].Note, p.Groups[i].Failed = servicesListNote(v.Lists["porn"], v.Lists)
+			}
+		}
 		p.Count = servicesCount(len(p.Blocked))
 		return p
 	}
@@ -81,6 +90,20 @@ func servicesGrouped(list []filter.Service, blocked []string) []servicesGroup {
 		}
 	}
 	return out
+}
+
+// servicesListNote tells what the group "Jugendschutz" blocks at the moment.
+func servicesListNote(l lists.ServiceList, used map[string]lists.ServiceList) (note string, failed bool) {
+	_, on := used["porn"]
+	switch {
+	case !on:
+		return "Gesperrt wird nach einer gepflegten Liste. Sie wird beim ersten Einschalten geladen.", false
+	case l.Rules == 0 && l.LastError != "":
+		return "Die Liste ist gerade nicht zu laden (" + l.LastError + "). Gesperrt sind nur die bekanntesten Seiten, PK95 DNS versucht es weiter.", true
+	case l.Rules == 0:
+		return "Die Liste wird geladen. Bis dahin sind die bekanntesten Seiten gesperrt.", false
+	}
+	return formatInt(l.Rules) + " Adressen gesperrt, Stand " + time.UnixMilli(l.UpdatedAt).Format("02.01.2006") + ".", false
 }
 
 // servicesCount is the line of the save bar (static/pages/services.js writes the same).

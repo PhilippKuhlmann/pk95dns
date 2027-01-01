@@ -41,7 +41,7 @@ var clientsEngines = []clientsOption{{"google", "Google"}, {"bing", "Bing"}, {"d
 	{"yandex", "Yandex"}, {"pixabay", "Pixabay"}}
 
 // clientsGroups are the groups of the services, in this order (filter.serviceGroups).
-var clientsGroups = []clientsOption{{"social", "Soziale Netzwerke"}, {"messenger", "Messenger"}, {"video", "Video und Streaming"}, {"music", "Musik"},
+var clientsGroups = []clientsOption{{"adult", "Jugendschutz"}, {"social", "Soziale Netzwerke"}, {"messenger", "Messenger"}, {"video", "Video und Streaming"}, {"music", "Musik"},
 	{"gaming", "Spiele"}, {"shopping", "Shopping"}, {"ai", "KI-Dienste"}, {"other", "Sonstige"}}
 
 func init() {

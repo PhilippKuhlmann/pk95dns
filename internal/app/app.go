@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -100,6 +101,7 @@ type app struct {
 	st      *store.Store
 	eng     *filter.Engine
 	lists   *lists.Manager
+	svc     *lists.ServiceLists // lists of blocked services, e.g. "Pornoseiten"
 	cache   *cache.Cache
 	qlog    *querylog.Writer
 	stats   *stats.Recorder
@@ -224,6 +226,7 @@ func (a *app) init() error {
 	if err := a.lists.Rebuild(); err != nil {
 		return err
 	}
+	a.svc = lists.NewServiceLists(a.eng, cfg.DataDir, listOpt.UserAgent, nil)
 
 	a.cache = cache.New(s.CacheSize, s.CacheMinTTL, s.CacheMaxTTL)
 	a.qlog = querylog.NewWriter(a.st)
@@ -271,7 +274,11 @@ func (a *app) init() error {
 	if err := a.compileRecordsLocked(); err != nil {
 		return err
 	}
-	return a.applyLocked(s, router)
+	if err := a.applyLocked(s, router); err != nil {
+		return err
+	}
+	a.svc.Load()
+	return nil
 }
 
 // firstStart creates the default lists and stores the default settings on the very first
@@ -350,6 +357,13 @@ func (a *app) applyLocked(s config.Settings, router *upstream.Router) error {
 		Clients:  clients,
 	})
 	a.router.Store(router)
+	blocked := slices.Clone(s.BlockedServices)
+	for _, c := range clients {
+		if !c.UseGlobalServices {
+			blocked = append(blocked, c.BlockedServices...)
+		}
+	}
+	a.svc.Use(blocked)
 	return nil
 }
 
@@ -421,6 +435,7 @@ func (a *app) handler() http.Handler {
 	d := api.Deps{
 		Store:          a.st,
 		Lists:          a.lists,
+		ServiceLists:   a.svc.State,
 		Filter:         a.eng,
 		DNS:            a.dns,
 		Stats:          a.stats,
@@ -492,6 +507,7 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 	}
 	if a.demo == nil {
 		start(func() { a.dns.RunBlockedGeo(ctx) })
+		start(func() { a.svc.Run(ctx, func() int { return a.currentSettings().ListsUpdateHours }) })
 	}
 	start(func() { a.loop(ctx, pauseCheckEvery, a.checkPause) })
 	start(func() { a.loop(ctx, monitorEvery, a.checkUpstreams) })

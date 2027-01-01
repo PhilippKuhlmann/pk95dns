@@ -145,6 +145,7 @@
                             {{- range $d.Groups}}
                             <div class="pk-field" role="group" aria-labelledby="cg-{{.Key}}">
                                 <span class="pk-label" id="cg-{{.Key}}">{{.Label}}</span>
+                                {{- if eq .Key "adult"}}<span class="pk-help">Nach einer gepflegten Liste. Am besten auch SafeSearch erzwingen.</span>{{end}}
                                 {{- range .Services}}
                                 <label class="pk-check"><input type="checkbox" name="blocked_services" value="{{.Value}}"><span>{{.Label}}</span></label>
                                 {{- end}}
