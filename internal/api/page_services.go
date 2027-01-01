@@ -25,8 +25,13 @@ type servicesGroup struct {
 	Key, Label string
 	Services   []servicesItem
 	On         int
-	Note       string // the state of the maintained list
-	Failed     bool   // it could not be downloaded
+	Notes      []servicesNote // the maintained lists of its services
+}
+
+// servicesNote is the state of a maintained list; Failed: it could not be downloaded.
+type servicesNote struct {
+	Text   string
+	Failed bool
 }
 
 type servicesItem struct {
@@ -36,8 +41,8 @@ type servicesItem struct {
 
 // servicesGroups is the display order of the groups (filter.serviceGroups) with their names.
 var servicesGroups = []struct{ Key, Label string }{
-	{"adult", "Jugendschutz"}, {"social", "Soziale Netzwerke"}, {"messenger", "Messenger"}, {"video", "Video und Streaming"}, {"music", "Musik"},
-	{"gaming", "Spiele"}, {"shopping", "Shopping"}, {"ai", "KI-Dienste"}, {"other", "Sonstige"},
+	{"adult", "Jugendschutz"}, {"social", "Soziale Netzwerke"}, {"messenger", "Messenger"}, {"dating", "Dating"}, {"video", "Video und Streaming"}, {"music", "Musik"},
+	{"gaming", "Spiele"}, {"shopping", "Shopping"}, {"ai", "KI-Dienste"}, {"work", "Dateien und Fernwartung"}, {"other", "Sonstige"},
 }
 
 func init() {
@@ -53,8 +58,13 @@ func init() {
 		}
 		p.Groups = servicesGrouped(v.Services, p.Blocked)
 		for i := range p.Groups {
-			if p.Groups[i].Key == "adult" {
-				p.Groups[i].Note, p.Groups[i].Failed = servicesListNote(v.Lists["porn"], v.Lists)
+			for _, s := range p.Groups[i].Services {
+				if l, used := v.Lists[s.ID]; used {
+					p.Groups[i].Notes = append(p.Groups[i].Notes, servicesListNote(s.Name, l))
+				}
+			}
+			if p.Groups[i].Key == "adult" && len(p.Groups[i].Notes) == 0 {
+				p.Groups[i].Notes = []servicesNote{{Text: "Gesperrt wird nach gepflegten Listen. Sie werden beim ersten Einschalten geladen."}}
 			}
 		}
 		p.Count = servicesCount(len(p.Blocked))
@@ -92,18 +102,15 @@ func servicesGrouped(list []filter.Service, blocked []string) []servicesGroup {
 	return out
 }
 
-// servicesListNote tells what the group "Jugendschutz" blocks at the moment.
-func servicesListNote(l lists.ServiceList, used map[string]lists.ServiceList) (note string, failed bool) {
-	_, on := used["porn"]
+// servicesListNote tells what the maintained list of a service blocks at the moment.
+func servicesListNote(name string, l lists.ServiceList) servicesNote {
 	switch {
-	case !on:
-		return "Gesperrt wird nach einer gepflegten Liste. Sie wird beim ersten Einschalten geladen.", false
 	case l.Rules == 0 && l.LastError != "":
-		return "Die Liste ist gerade nicht zu laden (" + l.LastError + "). Gesperrt sind nur die bekanntesten Seiten, PK95 DNS versucht es weiter.", true
+		return servicesNote{name + ": Die Liste ist gerade nicht zu laden (" + l.LastError + "). Gesperrt sind nur die bekanntesten Seiten, PK95 DNS versucht es weiter.", true}
 	case l.Rules == 0:
-		return "Die Liste wird geladen. Bis dahin sind die bekanntesten Seiten gesperrt.", false
+		return servicesNote{name + ": Die Liste wird geladen. Bis dahin sind die bekanntesten Seiten gesperrt.", false}
 	}
-	return formatInt(l.Rules) + " Adressen gesperrt, Stand " + time.UnixMilli(l.UpdatedAt).Format("02.01.2006") + ".", false
+	return servicesNote{name + ": " + formatInt(l.Rules) + " Adressen, Stand " + time.UnixMilli(l.UpdatedAt).Format("02.01.2006") + ".", false}
 }
 
 // servicesCount is the line of the save bar (static/pages/services.js writes the same).

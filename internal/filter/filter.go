@@ -552,7 +552,9 @@ func (e *Engine) check(name string, qtype uint16, ss *config.SafeSearch, service
 	if r, ok := e.services.check(name, services); ok {
 		return r
 	}
-	if sets := *e.serviceSets.Load(); len(sets) > 0 {
+	// A name with a switch of its own follows that one only: the list of adult sites also has the
+	// dating services.
+	if sets := *e.serviceSets.Load(); len(sets) > 0 && !e.services.known(name) {
 		for _, id := range services {
 			// such a list only blocks: an allow rule or an address in it means nothing here
 			if h := sets[id].match(name, qtype, true); h.ok && h.e.flags&fAllow == 0 {

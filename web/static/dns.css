@@ -94,6 +94,7 @@
 /* --- services ----------------------------------------------------------- */
 
 /* the services of a group: two or more columns of check boxes (pk-grid with a smaller minimum) */
+.dns-services__note { margin-bottom: var(--pk-space-3); }
 .dns-services__list { --pk-min: 120px; }
 /* missing block "sticky save bar": count and "Speichern" of a long form stay in sight at the bottom */
 .dns-savebar { position: sticky; bottom: var(--pk-space-3); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
