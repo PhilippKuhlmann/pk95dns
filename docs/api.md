@@ -464,10 +464,16 @@ the query. These lookups are never client queries: no query log entry, no client
 `GET /api/services` →
 
 ```json
-{ "services": [ { "id": "tiktok", "name": "TikTok", "group": "social" } ], "blocked": ["tiktok"] }
+{ "services": [ { "id": "tiktok", "name": "TikTok", "group": "social" } ], "blocked": ["tiktok"],
+  "lists": { "porn": { "rules": 310179, "updated_at": 1762690000000, "last_error": "" } } }
 ```
 
 Groups: `social`, `messenger`, `video`, `music`, `gaming`, `shopping`, `ai`, `other`.
+`group`: `adult`, `social`, `messenger`, `dating`, `video`, `music`, `gaming`, `shopping`, `ai`, `work`, `other`; clients show an
+unknown one under "Sonstige". `porn`, `gambling` and `bypass` (VPN, proxies, other DNS servers) block by a maintained list,
+downloaded while the service is blocked for the network or for a client and updated like the block lists. `lists` has the state of the lists in use (`rules` 0 = not loaded yet: only
+the best known sites are blocked).
+
 `PUT /api/services` `{"blocked": ["tiktok"]}` → same shape. Unknown ids → `422 fields.blocked`.
 
 ## Clients

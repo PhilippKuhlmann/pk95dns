@@ -9,12 +9,16 @@ import (
 type Service struct {
 	ID    string   `json:"id"`
 	Name  string   `json:"name"`
-	Group string   `json:"group"` // social, messenger, video, music, gaming, shopping, ai, other
+	Group string   `json:"group"` // one of serviceGroups
 	Rules []string `json:"-"`     // "||domain^" rules
+	// List is the address of a maintained block list with the further domains of the service, for
+	// what no catalog can hold ("" = none). Package lists downloads it while the service is blocked
+	// somewhere (Engine.SetServiceList); until then Rules block the best known ones.
+	List string `json:"-"`
 }
 
 // serviceGroups is the display order of the groups (docs/api.md → Blocked services).
-var serviceGroups = []string{"social", "messenger", "video", "music", "gaming", "shopping", "ai", "other"}
+var serviceGroups = []string{"adult", "social", "messenger", "dating", "video", "music", "gaming", "shopping", "ai", "work", "other"}
 
 // serviceDef is the source form of the catalog: domains, each blocked with all subdomains.
 type serviceDef struct {
@@ -22,7 +26,36 @@ type serviceDef struct {
 	domains         []string
 }
 
+// serviceLists: id → Service.List.
+var serviceLists = map[string]string{
+	"porn":     "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt",
+	"gambling": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/gambling.medium.txt",
+	"bypass":   "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/doh-vpn-proxy-bypass.txt",
+}
+
 var serviceDefs = []serviceDef{
+	// adult
+	{"gambling", "Glücksspiel", "adult", []string{
+		"tipico.de", "tipico.com", "bwin.de", "bwin.com", "bet365.com", "bet365.de", "betano.de", "betano.com",
+		"interwetten.com", "interwetten.de", "pokerstars.de", "pokerstars.com", "stake.com", "wildz.com", "wildz.de",
+		"888casino.com", "888poker.com", "jackpotpiraten.de", "drueckglueck.de", "sunmaker.de", "lotto.de",
+		"lotto24.de", "westlotto.de", "lottoland.com", "winamax.de", "neobet.de",
+	}},
+	{"bypass", "VPN, Proxy und andere DNS-Server", "adult", []string{
+		"dns.google", "cloudflare-dns.com", "one.one.one.one", "dns.quad9.net", "dns.adguard-dns.com",
+		"dns.nextdns.io", "doh.opendns.com", "mask.icloud.com", "mask-h2.icloud.com", "nordvpn.com", "protonvpn.com",
+		"expressvpn.com", "surfshark.com", "mullvad.net", "cyberghostvpn.com", "hide.me", "windscribe.com",
+		"tunnelbear.com", "ipvanish.com", "privateinternetaccess.com", "torproject.org", "hola.org",
+		"croxyproxy.com",
+	}},
+	{"porn", "Pornoseiten", "adult", []string{
+		"pornhub.com", "pornhub.org", "pornhubpremium.com", "phncdn.com", "xvideos.com", "xvideos-cdn.com", "xnxx.com",
+		"xnxx-cdn.com", "xhamster.com", "xhamster.desi", "xhcdn.com", "youporn.com", "redtube.com", "tube8.com",
+		"spankbang.com", "eporner.com", "beeg.com", "tnaflix.com", "txxx.com", "hqporner.com", "porntrex.com",
+		"motherless.com", "drtuber.com", "brazzers.com", "onlyfans.com", "fansly.com", "chaturbate.com", "stripchat.com",
+		"bongacams.com", "livejasmin.com", "cam4.com", "camsoda.com", "myfreecams.com", "erome.com", "rule34.xxx",
+		"nhentai.net", "mydirtyhobby.com", "mydirtyhobby.de", "big7.com", "visit-x.net",
+	}},
 	// social
 	{"facebook", "Facebook", "social", []string{
 		"facebook.com", "facebook.net", "facebook.de", "fb.com", "fb.me", "fb.gg", "fb.watch",
@@ -225,11 +258,119 @@ var serviceDefs = []serviceDef{
 		"deepseek.com",
 	}},
 	// other
-	{"tinder", "Tinder", "other", []string{
+	{"tinder", "Tinder", "dating", []string{
 		"tinder.com", "gotinder.com", "tindersparks.com",
 	}},
 	{"9gag", "9GAG", "other", []string{
 		"9gag.com", "9cache.com", "9gaggag.com",
+	}},
+	// dating, chats with strangers, and what was added with them (any group; the catalog is sorted)
+	{"bumble", "Bumble", "dating", []string{
+		"bumble.com", "bumbcdn.com",
+	}},
+	{"badoo", "Badoo", "dating", []string{
+		"badoo.com", "badoocdn.com",
+	}},
+	{"lovoo", "LOVOO", "dating", []string{
+		"lovoo.com", "lovoo.net",
+	}},
+	{"hinge", "Hinge", "dating", []string{
+		"hinge.co", "hingeaws.net",
+	}},
+	{"grindr", "Grindr", "dating", []string{
+		"grindr.com", "grindr.mobi", "grindr.io",
+	}},
+	{"parship", "Parship", "dating", []string{
+		"parship.de", "parship.com", "elitepartner.de",
+	}},
+	{"okcupid", "OkCupid", "dating", []string{
+		"okcupid.com",
+	}},
+	{"strangers", "Video-Chats mit Fremden", "adult", []string{
+		"ome.tv", "ometv.tv", "omegle.com", "chatroulette.com", "chatrandom.com", "camsurf.com", "emeraldchat.com",
+		"azarlive.com", "monkey.app", "shagle.com", "bazoocam.org", "coomeet.com", "joingy.com",
+	}},
+	{"characterai", "Character.AI", "ai", []string{
+		"character.ai",
+	}},
+	{"grok", "Grok", "ai", []string{
+		"grok.com", "x.ai",
+	}},
+	{"metaai", "Meta AI", "ai", []string{
+		"meta.ai",
+	}},
+	{"dazn", "DAZN", "video", []string{
+		"dazn.com", "dazndn.com",
+	}},
+	{"sky", "Sky und WOW", "video", []string{
+		"sky.de", "skygo.de", "skyticket.de", "wowtv.de",
+	}},
+	{"rtlplus", "RTL+", "video", []string{
+		"plus.rtl.de", "tvnow.de", "rtlplus.com",
+	}},
+	{"joyn", "Joyn", "video", []string{
+		"joyn.de",
+	}},
+	{"paramountplus", "Paramount+", "video", []string{
+		"paramountplus.com",
+	}},
+	{"appletv", "Apple TV+", "video", []string{
+		"tv.apple.com",
+	}},
+	{"crunchyroll", "Crunchyroll", "video", []string{
+		"crunchyroll.com", "vrv.co",
+	}},
+	{"kick", "Kick", "video", []string{
+		"kick.com",
+	}},
+	{"nintendo", "Nintendo", "gaming", []string{
+		"nintendo.com", "nintendo.net", "nintendo.de", "nintendo-europe.com",
+	}},
+	{"ubisoft", "Ubisoft", "gaming", []string{
+		"ubisoft.com", "ubi.com", "ubisoftconnect.com",
+	}},
+	{"rockstar", "Rockstar Games", "gaming", []string{
+		"rockstargames.com",
+	}},
+	{"gog", "GOG", "gaming", []string{
+		"gog.com", "gog-statics.com", "gogalaxy.com",
+	}},
+	{"supercell", "Supercell (Brawl Stars)", "gaming", []string{
+		"supercell.com", "supercell.net", "brawlstars.com", "brawlstarsgame.com", "clashofclans.com",
+		"clashroyaleapp.com",
+	}},
+	{"applemusic", "Apple Music", "music", []string{
+		"music.apple.com",
+	}},
+	{"tidal", "TIDAL", "music", []string{
+		"tidal.com", "tidalhifi.com",
+	}},
+	{"zalando", "Zalando", "shopping", []string{
+		"zalando.de", "zalando.com", "zalando.at", "zalando.ch", "zalando.net", "ztat.net",
+	}},
+	{"otto", "OTTO", "shopping", []string{
+		"otto.de",
+	}},
+	{"kleinanzeigen", "Kleinanzeigen", "shopping", []string{
+		"kleinanzeigen.de", "ebay-kleinanzeigen.de",
+	}},
+	{"vinted", "Vinted", "shopping", []string{
+		"vinted.de", "vinted.com", "vinted.net", "vinted.at",
+	}},
+	{"etsy", "Etsy", "shopping", []string{
+		"etsy.com", "etsystatic.com",
+	}},
+	{"dropbox", "Dropbox", "work", []string{
+		"dropbox.com", "dropboxapi.com", "dropboxstatic.com", "dropboxusercontent.com", "db.tt",
+	}},
+	{"wetransfer", "WeTransfer", "work", []string{
+		"wetransfer.com", "wetransfer.net", "we.tl",
+	}},
+	{"teamviewer", "TeamViewer", "work", []string{
+		"teamviewer.com", "teamviewer.us",
+	}},
+	{"anydesk", "AnyDesk", "work", []string{
+		"anydesk.com", "anydesk.de",
 	}},
 }
 
@@ -239,7 +380,7 @@ var catalog = buildCatalog()
 func buildCatalog() []Service {
 	out := make([]Service, 0, len(serviceDefs))
 	for _, d := range serviceDefs {
-		s := Service{ID: d.id, Name: d.name, Group: d.group, Rules: make([]string, 0, len(d.domains))}
+		s := Service{ID: d.id, Name: d.name, Group: d.group, Rules: make([]string, 0, len(d.domains)), List: serviceLists[d.id]}
 		for _, dom := range d.domains {
 			s.Rules = append(s.Rules, "||"+dom+"^")
 		}
@@ -298,6 +439,16 @@ func newServiceIndex() serviceIndex {
 		}
 	}
 	return idx
+}
+
+// known reports whether name belongs to a service of the catalog.
+func (idx serviceIndex) known(name string) bool {
+	for s, ok := name, true; ok; s, ok = parentDomain(s) {
+		if len(idx[s]) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // check returns the most specific service rule among the blocked services ids that

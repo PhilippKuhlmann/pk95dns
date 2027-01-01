@@ -477,6 +477,8 @@ type Engine struct {
 	lists    atomic.Pointer[RuleSet]
 	custom   atomic.Pointer[RuleSet]
 	services serviceIndex
+	// serviceSets: service id → its downloaded list (Service.List); the map is never changed in place
+	serviceSets atomic.Pointer[map[string]*RuleSet]
 }
 
 // NewEngine returns an engine with empty rule sets.
@@ -484,7 +486,13 @@ func NewEngine() *Engine {
 	e := &Engine{services: newServiceIndex()}
 	e.lists.Store(newRuleSet())
 	e.custom.Store(newRuleSet())
+	e.SetServiceLists(nil)
 	return e
+}
+
+// SetServiceLists replaces the downloaded lists of the services (service id → rules).
+func (e *Engine) SetServiceLists(sets map[string]*RuleSet) {
+	e.serviceSets.Store(&sets)
 }
 
 // SetLists replaces the rule set compiled from all enabled block and allow lists.
@@ -543,6 +551,16 @@ func (e *Engine) check(name string, qtype uint16, ss *config.SafeSearch, service
 	// 5. blocked services.
 	if r, ok := e.services.check(name, services); ok {
 		return r
+	}
+	// A name with a switch of its own follows that one only: the list of adult sites also has the
+	// dating services.
+	if sets := *e.serviceSets.Load(); len(sets) > 0 && !e.services.known(name) {
+		for _, id := range services {
+			// such a list only blocks: an allow rule or an address in it means nothing here
+			if h := sets[id].match(name, qtype, true); h.ok && h.e.flags&fAllow == 0 {
+				return Result{Action: Block, Reason: ReasonService, Rule: sets[id].result(h, ReasonService).Rule, Service: id}
+			}
+		}
 	}
 	// 6.–8. lists: $important block, allow, block / hosts rewrite.
 	lists := e.lists.Load()

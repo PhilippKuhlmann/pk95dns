@@ -5,8 +5,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"pk95dns/internal/filter"
+	"pk95dns/internal/lists"
 )
 
 // The page "Dienste": whole services blocked for the whole network, grouped, one form that
@@ -23,6 +25,13 @@ type servicesGroup struct {
 	Key, Label string
 	Services   []servicesItem
 	On         int
+	Notes      []servicesNote // the maintained lists of its services
+}
+
+// servicesNote is the state of a maintained list; Failed: it could not be downloaded.
+type servicesNote struct {
+	Text   string
+	Failed bool
 }
 
 type servicesItem struct {
@@ -32,8 +41,8 @@ type servicesItem struct {
 
 // servicesGroups is the display order of the groups (filter.serviceGroups) with their names.
 var servicesGroups = []struct{ Key, Label string }{
-	{"social", "Soziale Netzwerke"}, {"messenger", "Messenger"}, {"video", "Video und Streaming"}, {"music", "Musik"},
-	{"gaming", "Spiele"}, {"shopping", "Shopping"}, {"ai", "KI-Dienste"}, {"other", "Sonstige"},
+	{"adult", "Jugendschutz"}, {"social", "Soziale Netzwerke"}, {"messenger", "Messenger"}, {"dating", "Dating"}, {"video", "Video und Streaming"}, {"music", "Musik"},
+	{"gaming", "Spiele"}, {"shopping", "Shopping"}, {"ai", "KI-Dienste"}, {"work", "Dateien und Fernwartung"}, {"other", "Sonstige"},
 }
 
 func init() {
@@ -48,6 +57,16 @@ func init() {
 			p.Blocked = []string{}
 		}
 		p.Groups = servicesGrouped(v.Services, p.Blocked)
+		for i := range p.Groups {
+			for _, s := range p.Groups[i].Services {
+				if l, used := v.Lists[s.ID]; used {
+					p.Groups[i].Notes = append(p.Groups[i].Notes, servicesListNote(s.Name, l))
+				}
+			}
+			if p.Groups[i].Key == "adult" && len(p.Groups[i].Notes) == 0 {
+				p.Groups[i].Notes = []servicesNote{{Text: "Gesperrt wird nach gepflegten Listen. Sie werden beim ersten Einschalten geladen."}}
+			}
+		}
 		p.Count = servicesCount(len(p.Blocked))
 		return p
 	}
@@ -81,6 +100,17 @@ func servicesGrouped(list []filter.Service, blocked []string) []servicesGroup {
 		}
 	}
 	return out
+}
+
+// servicesListNote tells what the maintained list of a service blocks at the moment.
+func servicesListNote(name string, l lists.ServiceList) servicesNote {
+	switch {
+	case l.Rules == 0 && l.LastError != "":
+		return servicesNote{name + ": Die Liste ist gerade nicht zu laden (" + l.LastError + "). Gesperrt sind nur die bekanntesten Seiten, PK95 DNS versucht es weiter.", true}
+	case l.Rules == 0:
+		return servicesNote{name + ": Die Liste wird geladen. Bis dahin sind die bekanntesten Seiten gesperrt.", false}
+	}
+	return servicesNote{name + ": " + formatInt(l.Rules) + " Adressen, Stand " + time.UnixMilli(l.UpdatedAt).Format("02.01.2006") + ".", false}
 }
 
 // servicesCount is the line of the save bar (static/pages/services.js writes the same).
