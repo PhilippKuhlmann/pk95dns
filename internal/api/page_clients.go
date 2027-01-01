@@ -41,8 +41,8 @@ var clientsEngines = []clientsOption{{"google", "Google"}, {"bing", "Bing"}, {"d
 	{"yandex", "Yandex"}, {"pixabay", "Pixabay"}}
 
 // clientsGroups are the groups of the services, in this order (filter.serviceGroups).
-var clientsGroups = []clientsOption{{"adult", "Jugendschutz"}, {"social", "Soziale Netzwerke"}, {"messenger", "Messenger"}, {"video", "Video und Streaming"}, {"music", "Musik"},
-	{"gaming", "Spiele"}, {"shopping", "Shopping"}, {"ai", "KI-Dienste"}, {"other", "Sonstige"}}
+var clientsGroups = []clientsOption{{"adult", "Jugendschutz"}, {"social", "Soziale Netzwerke"}, {"messenger", "Messenger"}, {"dating", "Dating"}, {"video", "Video und Streaming"}, {"music", "Musik"},
+	{"gaming", "Spiele"}, {"shopping", "Shopping"}, {"ai", "KI-Dienste"}, {"work", "Dateien und Fernwartung"}, {"other", "Sonstige"}}
 
 func init() {
 	pageLoaders["clients"] = func(a *API, r *http.Request) any {

@@ -16,9 +16,9 @@ Teil von PK95 – läuft eigenständig oder unter [PK95 Core](https://github.com
 - **Blocklisten** im Adblock-, Hosts- und Domain-Format, mit Katalog bekannter Listen (AdGuard, OISD, HaGeZi,
   Steven Black …), täglich aktualisiert. Dazu **eigene Regeln**, Sperren und Freigeben mit einem Klick aus dem
   Abfrageprotokoll.
-- **Dienste sperren:** über 50 Dienste mit einem Schalter, etwa TikTok, Instagram, YouTube, Netflix, Steam und
-  ChatGPT. **Pornoseiten** nach einer täglich aktualisierten Liste mit über 300.000 Adressen, für das ganze Netz oder
-  nur für einzelne Clients. **SafeSearch** für Google, Bing, DuckDuckGo, YouTube, Yandex und Pixabay.
+- **Dienste sperren:** über 80 Dienste mit einem Schalter, etwa TikTok, Instagram, YouTube, Netflix, Steam und
+  ChatGPT. **Pornoseiten, Glücksspiel sowie VPN und Proxys** nach täglich aktualisierten Listen, für das ganze Netz
+  oder nur für einzelne Clients. **SafeSearch** für Google, Bing, DuckDuckGo, YouTube, Yandex und Pixabay.
 - **Eigene DNS-Zonen und -Einträge** wie ein vollwertiger DNS-Server: A, AAAA, CNAME, MX, TXT, SRV und PTR,
   auch Platzhalter und Rückwärtsauflösung.
 - **Bedingte Weiterleitung**, etwa `fritz.box` an den Router oder die AD-Domäne an den Domain Controller.

@@ -16,7 +16,8 @@ func TestServicesCatalog(t *testing.T) {
 		"youtube", "tiktok", "instagram", "facebook", "whatsapp", "twitter", "snapchat", "pinterest",
 		"reddit", "linkedin", "discord", "telegram", "signal", "netflix", "twitch", "disneyplus",
 		"primevideo", "spotify", "steam", "epicgames", "roblox", "minecraft", "playstation", "xboxlive",
-		"amazon", "ebay", "temu", "aliexpress", "chatgpt", "tinder", "9gag", "vk", "porn",
+		"amazon", "ebay", "temu", "aliexpress", "chatgpt", "tinder", "9gag", "vk", "porn", "gambling", "bypass",
+		"strangers", "bumble", "characterai", "dazn", "nintendo", "zalando", "teamviewer",
 	}
 	for _, id := range required {
 		if !KnownService(id) {
@@ -241,7 +242,7 @@ func TestValidDomain(t *testing.T) {
 // The downloaded list of a service blocks for those who block the service, and only blocks.
 func TestServiceLists(t *testing.T) {
 	e := NewEngine()
-	list, _ := Compile([]Source{{ID: 1, NoRewrite: true, Data: []byte("||adult.example^\n0.0.0.0 hosts.example\n@@||fine.adult.example^\n192.0.2.9 address.example\n")}})
+	list, _ := Compile([]Source{{ID: 1, NoRewrite: true, Data: []byte("||adult.example^\n0.0.0.0 hosts.example\n@@||fine.adult.example^\n192.0.2.9 address.example\n||tinder.com^\n")}})
 	e.SetServiceLists(map[string]*RuleSet{"porn": list})
 	custom, _ := Compile([]Source{{ID: 0, Data: []byte("@@||allowed.adult.example^")}})
 	e.SetCustom(custom)
@@ -263,6 +264,13 @@ func TestServiceLists(t *testing.T) {
 		if r := check(name, "porn"); r.Action != None {
 			t.Errorf("%s: %+v", name, r)
 		}
+	}
+	// tinder.com is in the list, but has a switch of its own
+	if r := check("www.tinder.com", "porn"); r.Action != None {
+		t.Errorf("a service with its own switch: %+v", r)
+	}
+	if r := check("www.tinder.com", "porn", "tinder"); r.Service != "tinder" {
+		t.Errorf("its own switch: %+v", r)
 	}
 	if r := e.CheckCNAME("cdn.adult.example", dns.TypeA, []string{"porn"}); r.Action != Block {
 		t.Errorf("CNAME: %+v", r)
